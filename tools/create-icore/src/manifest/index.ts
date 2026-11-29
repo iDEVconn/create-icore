@@ -8,9 +8,9 @@ const GRAPHQL_SERVER: Unit = {
   deps: {
     '@apollo/server': '^5.5.2',
     '@as-integrations/express5': '^1.1.2',
-    '@nestjs/apollo': '^14.2.1',
-    '@nestjs/graphql': '^14.2.1',
-    graphql: '^16.11.0',
+    '@nestjs/apollo': '^14.2.2',
+    '@nestjs/graphql': '^14.2.2',
+    graphql: '^16.15.0',
   },
   tsPaths: {},
 };
@@ -250,9 +250,9 @@ export const MANIFEST = {
     libDirs: [],
     deps: {
       '@graphql-codegen/cli': '^8.0.0',
-      '@graphql-codegen/typescript-operations': '^7.0.1',
+      '@graphql-codegen/typescript-operations': '^7.0.3',
       '@graphql-typed-document-node/core': '^3.2.0',
-      graphql: '^16.11.0',
+      graphql: '^16.15.0',
       'vite-plugin-graphql-loader': '^6.0.0',
     },
     tsPaths: {},
