@@ -67,12 +67,12 @@
     "semver": "^7.8.6"
   },
   "devDependencies": {
-    "@changesets/parse": "^1.0.0",
+    "@changesets/parse": "^1.1.0",
     "@types/semver": "^7.8.0",
     "js-yaml": "^5.5.0",
-    "minimatch": "^11.0.8",
+    "minimatch": "^11.0.9",
     "tsup": "^9.0.0",
-    "vitest": "^5.1.0"
+    "vitest": "~5.1.2"
   },
   "publishConfig": {
     "access": "public"
