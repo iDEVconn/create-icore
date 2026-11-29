@@ -25,7 +25,7 @@
     "@graphql-codegen/typescript-operations": "^7.0.1",
     "@graphql-typed-document-node/core": "^3.2.0",
     "@icore/vite-plugins": "*",
-    "@nx/vite": "24.0.6",
+    "@nx/vite": "24.1.0",
     "@tanstack/router-plugin": "^1.169.0",
     "@testing-library/react": "16.3.3",
     "@types/react": "^19.3.0",
