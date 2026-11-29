@@ -1,5 +1,13 @@
 # @idevconn/create-icore
 
+## 0.23.2
+
+### Patch Changes
+
+- b4740c6: Update scaffold golden fixtures for yarn 4.19.0.
+- c517c44: Bump minor/patch dependencies and resync template-shell and manifest pins.
+- d14d7fe: Bump remaining workspace minor/patch dependencies (bullmq, ioredis, bull-board, openai, anthropic sdk, MUI, antd, wrangler).
+
 ## 0.23.1
 
 ### Patch Changes
