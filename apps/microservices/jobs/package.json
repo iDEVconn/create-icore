@@ -15,8 +15,8 @@
     "@nestjs/common": "^12.6.3",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.6.3",
-    "bullmq": "^6.7.6",
-    "ioredis": "^6.0.0",
+    "bullmq": "^6.7.10",
+    "ioredis": "^6.1.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "tslib": "^2.9.1"

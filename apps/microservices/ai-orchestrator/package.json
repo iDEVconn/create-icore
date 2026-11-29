@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.8.0",
+    "@anthropic-ai/sdk": "^1.14.0",
     "@google/generative-ai": "^0.24.1",
     "@icore/db-supabase": "*",
     "@icore/shared": "*",
@@ -14,7 +14,7 @@
     "@nestjs/core": "^12.6.3",
     "@nestjs/microservices": "^12.6.3",
     "@supabase/supabase-js": "^2.119.2",
-    "openai": "^7.57.0",
+    "openai": "^7.65.0",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
