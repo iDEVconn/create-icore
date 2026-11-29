@@ -8,16 +8,16 @@
   "dependencies": {
     "@icore/shared": "*",
     "@idevconn/payment": "^1.2.0",
-    "@nestjs/common": "^12.5.0",
-    "@nestjs/microservices": "^12.5.0",
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/microservices": "^12.6.3",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "tslib": "^2.9.1"
   },
   "devDependencies": {
-    "@nx/vite": "24.0.6",
-    "jsonc-eslint-parser": "^3.3.0",
-    "vite": "^8.3.8",
-    "vitest": "~5.1.0"
+    "@nx/vite": "24.1.0",
+    "jsonc-eslint-parser": "^3.3.2",
+    "vite": "^8.4.0",
+    "vitest": "~5.1.2"
   }
 }
