@@ -47,7 +47,7 @@ async function isExecutableFile(path: string): Promise<boolean> {
 export function createDetectDeps(env: NodeJS.ProcessEnv = process.env): DetectDeps {
   return {
     async which(binary) {
-      const dirs = (env.PATH ?? '').split(delimiter).filter((d) => d.length > 0);
+      const dirs = (env['PATH'] ?? '').split(delimiter).filter((d) => d.length > 0);
       for (const dir of dirs) {
         const candidate = join(dir, binary);
         if (await isExecutableFile(candidate)) return candidate;
