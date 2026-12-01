@@ -10,7 +10,7 @@ export async function runDoctorCli(
   projectDir: string = process.cwd(),
   deps?: DoctorDeps,
 ): Promise<number> {
-  const resolved = deps ?? createDoctorDeps((await readSelfVersion()) ?? '0.0.0');
+  const resolved = deps ?? createDoctorDeps(await readSelfVersion());
   const results = await runDoctor(projectDir, resolved);
   for (const line of formatReport(results)) process.stdout.write(line + '\n');
   return exitCodeFor(results);

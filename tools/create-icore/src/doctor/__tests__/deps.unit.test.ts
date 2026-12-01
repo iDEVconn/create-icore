@@ -30,4 +30,17 @@ describe('checkDependencies', () => {
     );
     expect(results.some((x) => x.level === 'warn')).toBe(true);
   });
+
+  it('asks which() for the blueprint package manager, falling back to npm', async () => {
+    const projectDir = await mkdtemp(join(tmpdir(), 'doctor-deps-'));
+    const asked: string[] = [];
+    const which = async (b: string) => (asked.push(b), `/usr/bin/${b}`);
+    await checkDependencies({ projectDir, blueprint }, fakeDeps({ which }));
+    await checkDependencies(
+      { projectDir, blueprint: { packageManager: '' } as BlueprintJson },
+      fakeDeps({ which }),
+    );
+    await checkDependencies({ projectDir, blueprint: {} as BlueprintJson }, fakeDeps({ which }));
+    expect(asked).toEqual(['pnpm', 'npm', 'npm']);
+  });
 });

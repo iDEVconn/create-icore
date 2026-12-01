@@ -23,7 +23,7 @@ function tcpOpen(host: string, port: number, timeoutMs: number): Promise<boolean
  * Real probes. `installedVersion` is async to read (`readSelfVersion`), so the
  * caller resolves it and passes it in; `runDoctorCli` does this.
  */
-export function createDoctorDeps(installedVersion: string = '0.0.0'): DoctorDeps {
+export function createDoctorDeps(installedVersion: string | null): DoctorDeps {
   const detect = createDetectDeps();
   return {
     nodeVersion: process.versions.node,

@@ -12,7 +12,7 @@ export interface CheckResult {
 
 export interface DoctorDeps {
   nodeVersion: string;
-  installedVersion: string;
+  installedVersion: string | null;
   which(binary: string): Promise<string | null>;
   tcpOpen(host: string, port: number, timeoutMs: number): Promise<boolean>;
   registry(): Promise<RegistryFile>;
