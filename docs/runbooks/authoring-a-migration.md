@@ -56,6 +56,17 @@ migrate` from inside it) — confirms the `dist/migrations/codemods/<id>.js`
    dynamic-import path (not exercised by unit tests importing the `.ts`
    source directly) and the `migrate: <id>` commit marker both work.
 
+## What a user sees for an `ai-prompt` entry
+
+`migrate` pauses at the first pending `ai-prompt` entry. What happens next:
+
+- `--agent=<id>` (or the interactive pick among installed agents) launches that coding agent with a prompt built from the entry's description and diff. `--agent=false`, a non-interactive terminal or no installed agent falls back to printing the instructions and pausing.
+- The agent must not commit. When it exits cleanly with changes, `create-icore` prints `git status --short` and `git diff HEAD --stat` and asks for confirmation.
+- On yes, `create-icore` stages everything and commits `migrate: <id>` itself, then continues with the next entry. On no, if the agent committed by itself, exited non-zero, changed nothing, or the commit failed, the changes stay in the working tree and the run pauses; re-running resumes.
+- `migrate --dry-run` shows where the run would pause without launching anything.
+
+Write the entry's `description` so an agent can act on it unattended; it is the main input of that prompt.
+
 ## Writing the codemod
 
 Per the original design spec (`docs/superpowers/specs/2026-07-16-migrate-registry-design.md`):

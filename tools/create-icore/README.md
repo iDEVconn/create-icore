@@ -127,7 +127,33 @@ npx @idevconn/create-icore migrate --to=latest   # or --to=0.15.0 for a specific
 - Mechanical fixes are applied and committed automatically (commit message `migrate: <id>`).
 - Fixes that need judgment print a description and the real diff from how `create-icore`'s own template changed, then pause — apply the equivalent change yourself (with your own coding assistant, adapting to any customization you've made), commit your work with a message containing exactly `migrate: <id>`, then re-run the same `migrate` command to continue. Re-running is always safe — already-applied migrations are detected from your git history and skipped.
 
+Flags:
+
+- `--dry-run` prints the plan (which pending migrations would run, and where the run would pause for an `ai-prompt` entry) and writes nothing: no commits, no file changes, no agent launch.
+- `--agent=<claude-code|codex|opencode|copilot|false>` hands an `ai-prompt` migration to a coding agent installed on your machine instead of just printing the instructions. Without the flag, an interactive terminal is offered the installed agents to pick from (or "No, print the instructions"); `--agent=false` always prints. The agent never commits: after it exits cleanly with changes, `create-icore` shows `git status --short` and `git diff HEAD --stat`, asks you to confirm, and commits `migrate: <id>` itself. If the agent commits on its own, exits non-zero, changes nothing, or the commit fails (e.g. a failing hook), the run pauses. `--agent=<id>` without an interactive terminal, or on Windows, is an error.
+
 There is no separate resume flag needed (`--continue` is accepted for familiarity but does nothing extra); running the exact same command again always picks up where you left off.
+
+## Checking project health
+
+```bash
+cd my-existing-project
+npx @idevconn/create-icore doctor
+```
+
+`doctor` is a read-only health report: it changes nothing, makes no provider calls, and never prints `.env` values. Run it from the project root. It checks:
+
+- Node.js version (22 or newer, and the `.nvmrc` major)
+- `blueprint.json` is present and readable
+- dependencies (`node_modules` present)
+- the package manager is on `PATH`
+- `.env` files: a missing `.env` is an error. Keys the scaffold removed for features you did not choose are skipped. Empty or placeholder keys are summarised in one warning per `.env` file (key names only, the first five and then `and N more`), so provider-specific placeholders the scaffold leaves (for example the Firebase ones in a Supabase project's auth `.env`) are still listed
+- `AUTH_TCP_SECRET` is set and matches in the gateway and the auth service
+- the project's ports are free
+- Redis is reachable (when the project needs it)
+- the generator version: pending migrations, and whether a newer `create-icore` is published
+
+Each finding is `OK`, `WARN` or `ERROR`. The exit code is 1 when any finding is an error, 0 otherwise (warnings do not fail).
 
 ## Running unit tests
 
