@@ -158,11 +158,7 @@ libs/shared/src/security/__tests__/hmac.unit.test.ts
 libs/shared/src/security/hmac.ts
 libs/shared/src/session/__tests__/fake-session-store.contract.unit.test.ts
 libs/shared/src/session/__tests__/in-memory-session-store.unit.test.ts
-libs/shared/src/session/__tests__/redis-session-store.contract.integration.test.ts
-libs/shared/src/session/__tests__/redis-session-store.race.integration.test.ts
 libs/shared/src/session/__tests__/redis-session-store.unit.test.ts
-libs/shared/src/session/__tests__/redis-test-server.ts
-libs/shared/src/session/__tests__/redis-test-server.unit.test.ts
 libs/shared/src/session/__tests__/session-store.contract.ts
 libs/shared/src/session/fakes/fake-session-store.ts
 libs/shared/src/session/in-memory-session-store.ts

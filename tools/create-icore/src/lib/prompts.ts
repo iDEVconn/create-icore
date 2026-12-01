@@ -70,11 +70,19 @@ async function fetchLatestVersion(timeoutMs = 1500): Promise<string | null> {
 export interface PromptInput {
   argv: string[];
   cwd: string;
+  /**
+   * No terminal to ask on (CI, pipes, agents). Every choice must then arrive as a flag (or
+   * `--yes` accepts the defaults); a missing one is an error instead of a prompt that
+   * waits forever and exits 0 having created nothing.
+   */
+  nonInteractive?: boolean;
 }
 
 export type ParsedFlags = Partial<CreateIcoreOptions> & {
   projectName?: string;
   _configPath?: string;
+  /** `--yes` / `-y`: accept the default for every question not answered by a flag. */
+  yes?: boolean;
 };
 
 export function parseFlags(argv: string[]): ParsedFlags {
@@ -82,11 +90,15 @@ export function parseFlags(argv: string[]): ParsedFlags {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') continue;
+    if (a === '-y') {
+      out.yes = true;
+      continue;
+    }
     if (!a || !a.startsWith('--')) {
       if (a && !out.projectName) out.projectName = a;
       continue;
     }
-    const isBoolFlag = a === '--no-git' || a === '--no-install';
+    const isBoolFlag = a === '--no-git' || a === '--no-install' || a === '--yes';
     const parts = a.includes('=') ? a.split('=', 2) : isBoolFlag ? [a, ''] : [a, argv[++i]];
     const k = parts[0] ?? '';
     const vIn = parts[1];
@@ -142,6 +154,9 @@ export function parseFlags(argv: string[]): ParsedFlags {
       case 'no-install':
         out.install = false;
         break;
+      case 'yes':
+        out.yes = true;
+        break;
       case 'config':
         out._configPath = v;
         break;
@@ -152,7 +167,17 @@ export function parseFlags(argv: string[]): ParsedFlags {
   return out;
 }
 
-export async function collectOptions({ argv, cwd }: PromptInput): Promise<CreateIcoreOptions> {
+type SelectConfig = {
+  message: string;
+  options: { value: string; label: string }[];
+  initialValue?: string;
+};
+
+export async function collectOptions({
+  argv,
+  cwd,
+  nonInteractive = false,
+}: PromptInput): Promise<CreateIcoreOptions> {
   const flags = parseFlags(argv);
   const configPath = flags._configPath;
   delete flags._configPath;
@@ -162,6 +187,23 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
     const configValues = await loadConfig(configPath);
     // Spread order: config values first, CLI flags win on top
     Object.assign(flags, { ...configValues, ...flags });
+  }
+
+  // `--yes` takes the default of every unanswered question; without a TTY an unanswered
+  // question is an error, collected so the message lists ALL missing flags at once.
+  const useDefaults = flags.yes === true;
+  const askNobody = useDefaults || nonInteractive;
+  const missing: string[] = [];
+  const choose = async (flag: string, config: SelectConfig): Promise<unknown> => {
+    if (!askNobody) return p.select(config);
+    if (!useDefaults) missing.push(`--${flag}`);
+    return config.initialValue ?? config.options[0]?.value;
+  };
+
+  if (askNobody && !flags.projectName) {
+    throw new Error(
+      'Project name required when running without prompts: create-icore <name> [flags] --yes',
+    );
   }
 
   const [selfVersion, latestVersion] = await Promise.all([readSelfVersion(), fetchLatestVersion()]);
@@ -189,7 +231,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
 
   const hostAnswer =
     flags.host ??
-    ((await p.select({
+    ((await choose('host', {
       message: 'Where will the project run?',
       options: [
         { value: 'node', label: 'Node processes (Docker / VPS) — the default' },
@@ -207,7 +249,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
 
   const authProvider =
     flags.authProvider ??
-    ((await p.select({
+    ((await choose('auth', {
       message: 'Auth provider',
       options: [
         { value: 'supabase', label: 'Supabase' },
@@ -229,7 +271,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
       ? 'none'
       : cf
         ? 'd1'
-        : ((await p.select({
+        : ((await choose('db', {
             message: 'Database backend',
             options: [
               { value: 'supabase', label: 'Supabase Postgres' },
@@ -245,7 +287,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
 
   const upload =
     flags.upload ??
-    ((await p.select({
+    ((await choose('upload', {
       message: 'File upload provider',
       options: cf
         ? [
@@ -268,7 +310,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
     flags.payment ??
     (cf
       ? ('none' as PaymentProvider)
-      : ((await p.select({
+      : ((await choose('payment', {
           message: 'Payment provider',
           options: [
             { value: 'none', label: 'None — skip the payment microservice' },
@@ -282,7 +324,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
     flags.jobs ??
     (cf
       ? ('none' as JobsProvider)
-      : ((await p.select({
+      : ((await choose('jobs', {
           message: 'Job queue (BullMQ + bull-board)',
           options: [
             { value: 'none', label: 'None — skip jobs MS' },
@@ -296,7 +338,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
     flags.ai ??
     (cf
       ? ('none' as AiProvider)
-      : ((await p.select({
+      : ((await choose('ai', {
           message: 'AI orchestrator (LLM routing via @idevconn/llm-router)',
           options: [
             { value: 'none', label: 'None — skip the AI orchestrator MS' },
@@ -313,7 +355,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
     authProvider === 'none'
       ? 'none'
       : (flags.example ??
-        ((await p.select({
+        ((await choose('example', {
           message: 'Include notes sample feature? (CRUD demo — remove before production)',
           options: [
             { value: 'notes' as ExampleMode, label: 'Yes — include notes sample' },
@@ -329,7 +371,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
     flags.api ??
     (cf
       ? 'rest'
-      : (((await p.select({
+      : (((await choose('api', {
           message: 'API style',
           options: [
             { value: 'rest' as ApiStyle, label: 'REST (controllers + Swagger) — the default' },
@@ -345,7 +387,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
 
   const ui: UiLibrary =
     flags.ui ??
-    ((await p.select({
+    ((await choose('ui', {
       message: 'UI library',
       options: [
         { value: 'shadcn' as UiLibrary, label: 'shadcn/ui + Tailwind' },
@@ -366,7 +408,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
       ? 'local'
       : noMicroservices
         ? 'tcp'
-        : ((await p.select({
+        : ((await choose('transport', {
             message: 'Microservice transport',
             options: [
               { value: 'tcp' as MsTransport, label: 'TCP (default, no broker required)' },
@@ -389,7 +431,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
       ? 'redis'
       : cf
         ? 'durable-object'
-        : ((await p.select({
+        : ((await choose('session', {
             message: 'Where should login sessions be stored?',
             options: [
               {
@@ -422,13 +464,24 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
 
   const initGit =
     flags.initGit ??
-    !(await p.confirm({ message: 'Initialise git repo?', initialValue: true })) === false;
+    (askNobody ||
+      !((await p.confirm({ message: 'Initialise git repo?', initialValue: true })) === false));
   const install =
     flags.install ??
-    !(await p.confirm({
-      message: `Run ${packageManager} install?`,
-      initialValue: true,
-    })) === false;
+    (askNobody ||
+      !(
+        (await p.confirm({
+          message: `Run ${packageManager} install?`,
+          initialValue: true,
+        })) === false
+      ));
+
+  if (missing.length > 0) {
+    throw new Error(
+      `No terminal to ask on, and these choices were not given as flags: ${missing.join(', ')}.\n` +
+        `Pass them, or add --yes to accept the defaults.`,
+    );
+  }
 
   return {
     projectName,

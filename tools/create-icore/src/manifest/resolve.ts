@@ -253,7 +253,16 @@ export function resolveBindings(rawOpts: CreateIcoreOptions): BindingDiagnostic 
   const activeToolFiles = new Set<string>(activeUnits.flatMap((u) => u.toolFiles ?? []));
 
   // CLI package internals under tools/create-icore must never be emitted into generated projects.
-  const excludedPaths = new Set<string>(['tools/create-icore']);
+  const excludedPaths = new Set<string>([
+    'tools/create-icore',
+    // Maintainer-only: needs a real Redis, fetched and compiled through `redis-memory-server`
+    // (a root devDependency the generated package.json does not carry). A generated project's
+    // own `yarn test` must pass with no Redis and no network.
+    'libs/shared/src/session/__tests__/redis-session-store.contract.integration.test.ts',
+    'libs/shared/src/session/__tests__/redis-test-server.ts',
+    'libs/shared/src/session/__tests__/redis-test-server.unit.test.ts',
+    'libs/shared/src/session/__tests__/redis-session-store.race.integration.test.ts',
+  ]);
 
   const addExcludedPath = (p: string): void => {
     excludedPaths.add(p);

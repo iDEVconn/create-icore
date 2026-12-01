@@ -31,6 +31,7 @@ npm i -g @idevconn/create-icore && create-icore my-saas
 | `--session`    | `redis` \| `memory`                                                                | `redis`           | Where login sessions live. `memory` = no Redis service (restart logs everyone out, one gateway instance only). Ignored with `--auth=none`.                                                                                                                                                                                                                                 |
 | `--no-git`     | —                                                                                  | git enabled       | Skip `git init`                                                                                                                                                                                                                                                                                                                                                            |
 | `--no-install` | —                                                                                  | install enabled   | Skip `yarn install`                                                                                                                                                                                                                                                                                                                                                        |
+| `--yes`, `-y`  | —                                                                                  | ask               | Accept the default for every choice not given as a flag (no prompts). Without a terminal (CI, pipes, agents) every choice must be a flag or `--yes`; a missing one fails with exit 1 and lists the missing flags                                                                                                                                                           |
 | `--config`     | path to `.json` file                                                               | —                 | Pre-fill any wizard answer from a JSON file. Missing fields still prompt interactively. CLI flags override config values. See **Non-interactive / CI mode** below.                                                                                                                                                                                                         |
 
 > **Deprecated:** `--storage` is a deprecated alias for `--upload`. A warning is printed to stderr and the value is forwarded to `--upload`. Remove `--storage` from your scripts.
@@ -61,6 +62,9 @@ npm init @idevconn/icore api-only -- --auth=supabase --db=supabase --upload=none
 
 # No auth — simple SPA (no login system, no auth microservice)
 npm init @idevconn/icore spa-app -- --auth=none --upload=none --no-install
+
+# Fully non-interactive: defaults for everything not given (CI / scripts)
+npm init @idevconn/icore my-app -- --yes --ui=antd --no-install
 
 # GraphQL API (client uses /api/graphql)
 npm init @idevconn/icore my-saas -- --auth=supabase --db=supabase --upload=supabase --api=graphql
