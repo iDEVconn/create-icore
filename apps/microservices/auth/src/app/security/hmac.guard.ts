@@ -14,10 +14,10 @@ const MAX_CLOCK_SKEW_MS = 30_000;
  * Verifies the HMAC signature the gateway attaches to every TCP payload (see
  * AuthClientService.send), plus a signed timestamp (`_ts`) to reject replayed
  * requests outside a clock-skew tolerance window. In production
- * (NODE_ENV=production), an unset/empty AUTH_TCP_SECRET causes per-request
- * rejection at runtime via canActivate, resulting in 100% traffic failure
- * (not a boot crash). Outside production, it logs one warning and lets
- * requests through unsigned.
+ * (NODE_ENV=production) an unset/empty AUTH_TCP_SECRET stops the process at boot
+ * (`assertAuthTcpSecret` in main.ts); the throw below is only the backstop for an
+ * entry point that did not run that check (e.g. the Worker host). Outside
+ * production, it logs one warning and lets requests through unsigned.
  */
 @Injectable()
 export class HmacAuthGuard implements CanActivate {

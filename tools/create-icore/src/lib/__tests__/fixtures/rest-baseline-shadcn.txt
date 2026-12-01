@@ -272,6 +272,7 @@ libs/shared/README.md
 libs/shared/eslint.config.mjs
 libs/shared/package.json
 libs/shared/project.json
+libs/shared/src/__tests__/assert-auth-tcp-secret.unit.test.ts
 libs/shared/src/__tests__/bootstrap.unit.test.ts
 libs/shared/src/__tests__/cross-boundary.unit.test.ts
 libs/shared/src/__tests__/local-transport.e2e.unit.test.ts
