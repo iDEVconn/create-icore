@@ -23,6 +23,7 @@ function setup(
 ) {
   const deps: HandoffDeps = {
     invoke: vi.fn(async () => ({ exitCode: 0 })),
+    headSha: vi.fn(async () => 'abc'),
     isTreeClean: vi.fn(async () => false),
     statusShort: vi.fn(async () => ' M a.ts'),
     diffStat: vi.fn(async () => 'a.ts | 1 +'),
@@ -97,6 +98,36 @@ describe('createAiPromptHandler', () => {
       }),
     });
     expect(await handler(entry('x'))).toBe('paused');
-    expect(vi.mocked(deps.log).mock.calls.join(' ')).toContain('hook failed');
+    const logged = vi.mocked(deps.log).mock.calls.join(' ');
+    expect(logged).toContain('hook failed');
+    expect(logged).toContain('STAGED');
+  });
+
+  it('pauses without commit when HEAD moved and the tree is clean', async () => {
+    const heads = ['a', 'b'];
+    const { handler, deps } = setup({
+      headSha: vi.fn(async () => heads.shift() ?? 'b'),
+      isTreeClean: vi.fn(async () => true),
+    });
+    expect(await handler(entry('x'))).toBe('paused');
+    expect(deps.commit).not.toHaveBeenCalled();
+    const logged = vi.mocked(deps.log).mock.calls.join(' ');
+    expect(logged).toMatch(/own commit/i);
+    expect(logged).not.toMatch(/nothing changed/i);
+  });
+
+  it('pauses without commit when HEAD moved and the tree is dirty', async () => {
+    const heads = ['a', 'b'];
+    const { handler, deps } = setup({ headSha: vi.fn(async () => heads.shift() ?? 'b') });
+    expect(await handler(entry('x'))).toBe('paused');
+    expect(deps.commit).not.toHaveBeenCalled();
+    expect(deps.confirm).not.toHaveBeenCalled();
+  });
+
+  it('logs the status when the agent exits non-zero and leaves a dirty tree', async () => {
+    const { handler, deps } = setup({ invoke: vi.fn(async () => ({ exitCode: 1 })) });
+    expect(await handler(entry('x'))).toBe('paused');
+    expect(deps.statusShort).toHaveBeenCalled();
+    expect(vi.mocked(deps.log).mock.calls.join(' ')).toContain(' M a.ts');
   });
 });

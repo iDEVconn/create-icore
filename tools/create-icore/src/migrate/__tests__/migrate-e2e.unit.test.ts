@@ -195,4 +195,22 @@ describe('migrate --agent hand-off (real git, fake agent)', () => {
       await rm(f.script, { force: true });
     }
   });
+
+  it('pauses and does not commit when the agent commits on its own', async () => {
+    const f = await fixture(
+      'echo hi > changed.txt\ngit add -A\ngit commit -q -m "agent own commit"',
+    );
+    try {
+      await run(f);
+      const subjects = await gitLogSubjects(f.projectDir);
+      expect(subjects).toContain('agent own commit');
+      expect(subjects).not.toContain('migrate: manual-fix');
+      const bp = JSON.parse(await readFile(join(f.projectDir, 'blueprint.json'), 'utf8'));
+      expect(bp.generatorVersion).toBe('0.1.0');
+    } finally {
+      await rm(f.projectDir, { recursive: true, force: true });
+      await rm(f.packageRoot, { recursive: true, force: true });
+      await rm(f.script, { force: true });
+    }
+  });
 });
