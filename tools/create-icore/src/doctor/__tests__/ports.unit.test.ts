@@ -52,6 +52,19 @@ describe('checkPorts', () => {
     expect(tcpOpen).toHaveBeenCalledWith('127.0.0.1', 3001, 1000);
   });
 
+  it('probes a port shared by two keys once and names it once', async () => {
+    const dir = await project({
+      'apps/api/.env': 'API_PORT=3001\n',
+      'apps/microservices/auth/.env': 'AUTH_PORT=4001\n',
+      'apps/microservices/notes/.env': 'NOTES_PORT=4001\n',
+    });
+    const tcpOpen = vi.fn(async (_h: string, port: number, _t: number) => port === 4001);
+    const r = await checkPorts({ projectDir: dir, blueprint }, fakeDeps({ tcpOpen }));
+    expect(tcpOpen.mock.calls.filter((c) => c[1] === 4001)).toHaveLength(1);
+    expect(r).toHaveLength(1);
+    expect(r[0]?.message.match(/4001/g)).toHaveLength(1);
+  });
+
   it('reports nothing useful without .env files', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'doctor-ports-'));
     const tcpOpen = vi.fn(async () => true);

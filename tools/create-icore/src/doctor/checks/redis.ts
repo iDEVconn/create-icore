@@ -8,7 +8,8 @@ export function parseRedisUrl(url: string): { host: string; port: number } | nul
   try {
     const u = new URL(url);
     if (u.hostname === '') return null;
-    return { host: u.hostname, port: u.port === '' ? 6379 : Number(u.port) };
+    const host = u.hostname.replace(/^\[(.*)\]$/, '$1');
+    return { host, port: u.port === '' ? 6379 : Number(u.port) };
   } catch {
     return null;
   }
@@ -26,19 +27,39 @@ export const checkRedis: Check = async (ctx, deps) => {
   if (!needed) return [];
 
   const urls = new Map<string, string>(); // "host:port" -> key naming it
+  const unparsable: string[] = [];
   for (const dir of await envDirs(ctx.projectDir)) {
     const env = await readEnv(dir);
     if (env === null) continue;
     for (const [key, value] of env) {
       if (!key.endsWith('_REDIS_URL') || value === '') continue;
       const target = parseRedisUrl(value);
-      if (target === null) continue;
+      if (target === null) {
+        unparsable.push(key);
+        continue;
+      }
       const where = `${target.host}:${target.port}`;
       if (!urls.has(where)) urls.set(where, key);
     }
   }
 
   const results: CheckResult[] = [];
+  for (const key of unparsable) {
+    results.push({
+      id: ID,
+      level: 'warn',
+      message: `${key} is not a valid Redis URL`,
+      hint: `Set ${key} to redis://host:port (the value is not shown here).`,
+    });
+  }
+  if (urls.size === 0 && unparsable.length === 0) {
+    results.push({
+      id: ID,
+      level: 'warn',
+      message: 'Redis is needed but no usable *_REDIS_URL was found in the .env files',
+      hint: 'Set SESSION_REDIS_URL in apps/api/.env (for example redis://localhost:6379).',
+    });
+  }
   for (const [where, key] of urls) {
     const sep = where.lastIndexOf(':');
     const open = await deps.tcpOpen(where.slice(0, sep), Number(where.slice(sep + 1)), 1000);

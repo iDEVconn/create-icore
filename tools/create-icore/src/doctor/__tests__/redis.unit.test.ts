@@ -25,6 +25,9 @@ describe('parseRedisUrl', () => {
     expect(parseRedisUrl('redis://:pw@host:6380/1')).toEqual({ host: 'host', port: 6380 });
     expect(parseRedisUrl('rediss://h')).toEqual({ host: 'h', port: 6379 });
     expect(parseRedisUrl('not a url')).toBeNull();
+    expect(parseRedisUrl('redis://[::1]:6379')).toEqual({ host: '::1', port: 6379 });
+    expect(parseRedisUrl('redis://')).toBeNull();
+    expect(parseRedisUrl('')).toBeNull();
   });
 });
 
@@ -73,6 +76,28 @@ describe('checkRedis', () => {
       expect(r[0]?.level).toBe('warn');
     },
   );
+
+  it('warns when Redis is needed but no URL exists', async () => {
+    const dir = await project('API_PORT=3001\n');
+    const r = await checkRedis({ projectDir: dir, blueprint: bp() }, fakeDeps());
+    expect(r).toHaveLength(1);
+    expect(r[0]?.level).toBe('warn');
+    expect(r[0]?.message).toContain('no usable *_REDIS_URL');
+    expect(r[0]?.hint).toContain('SESSION_REDIS_URL');
+  });
+
+  it('names only the key for an unparsable URL', async () => {
+    const dir = await project('SESSION_REDIS_URL=hunter2 pw\n');
+    const r = await checkRedis({ projectDir: dir, blueprint: bp() }, fakeDeps());
+    expect(r[0]?.level).toBe('warn');
+    expect(r[0]?.message).toContain('SESSION_REDIS_URL');
+    expect(JSON.stringify(r)).not.toContain('hunter2');
+  });
+
+  it('stays silent when not needed and no URL exists', async () => {
+    const dir = await project('SESSION_STORE=memory\n');
+    expect(await checkRedis({ projectDir: dir, blueprint: bp() }, fakeDeps())).toEqual([]);
+  });
 
   it('works without any .env', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'doctor-redis-'));
