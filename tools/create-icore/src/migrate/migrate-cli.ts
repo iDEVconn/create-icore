@@ -3,7 +3,7 @@ import kleur from 'kleur';
 import semver from 'semver';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { computePlan } from './plan.js';
+import { computePlan, highestVersion, projectAxesFromBlueprint } from './plan.js';
 import { runMigrate } from './run.js';
 import { parseMigrateFlags } from './flags.js';
 import { classifyPlan, formatDryRun } from './dry-run.js';
@@ -12,13 +12,6 @@ import { createAiPromptHandler, createHandoffDeps, type HandoffDeps } from './ag
 import { createSelectDeps, selectAgent, type AgentSelection } from './agent/select.js';
 import type { RegistryEntry, RegistryFile } from '../migrations/build-registry.js';
 import type { BlueprintJson } from '../manifest/blueprint.js';
-
-function highestVersion(registry: RegistryFile): string {
-  return registry.entries.reduce(
-    (max, e) => (semver.gt(e.version, max) ? e.version : max),
-    '0.0.0',
-  );
-}
 
 export async function loadRegistry(packageRoot?: string): Promise<RegistryFile> {
   const root = packageRoot ?? resolvePackageRoot();
@@ -59,18 +52,7 @@ export async function runMigrateCli(
   const targetVersion =
     flags.to === undefined || flags.to === 'latest' ? highestVersion(registry) : flags.to;
 
-  const projectAxes: Record<string, string> = {
-    authProvider: blueprint.authProvider,
-    dbProvider: blueprint.dbProvider,
-    upload: blueprint.upload,
-    payment: blueprint.payment,
-    jobs: blueprint.jobs,
-    example: blueprint.example,
-    ui: blueprint.ui,
-    // Blueprints written before the api axis existed are REST-only projects.
-    api: blueprint.api ?? 'rest',
-    transport: blueprint.transport,
-  };
+  const projectAxes = projectAxesFromBlueprint(blueprint);
 
   const plan = computePlan(registry, currentVersion, targetVersion, projectAxes);
   const deps = createMigrateDeps({ packageRoot });
