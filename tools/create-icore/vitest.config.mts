@@ -11,6 +11,8 @@ export default defineConfig(() => ({
     watch: false,
     globals: true,
     environment: 'node',
+    // One temp root per run, removed afterwards: the scaffold tests create ~60 directories each.
+    globalSetup: ['./vitest.global-setup.mjs'],
     include: ['{src,tests}/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
     passWithNoTests: true,
     reporters: ['default'],
