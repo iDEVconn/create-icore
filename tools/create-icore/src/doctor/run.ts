@@ -1,11 +1,18 @@
 import { checkDependencies } from './checks/deps.js';
 import { loadBlueprint } from './checks/blueprint.js';
 import { checkNode } from './checks/node.js';
+import { checkEnvFiles } from './checks/env.js';
+import { checkAuthSecret } from './checks/secret.js';
 import type { BlueprintJson } from '../manifest/blueprint.js';
 import type { Check, CheckResult, DoctorDeps } from './types.js';
 
 /** Ordered default checks. Later tasks append theirs here. */
-export const DEFAULT_CHECKS: Check[] = [checkNode, checkDependencies];
+export const DEFAULT_CHECKS: Check[] = [
+  checkNode,
+  checkDependencies,
+  checkEnvFiles,
+  checkAuthSecret,
+];
 
 function describe(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
