@@ -63,6 +63,25 @@ a combo doesn't generate are trimmed automatically.
 
 - Catches lockfile / dependency-pruning / package-manager-runner breakage and
   **runtime** crashes.
+- **Test phase** (install mode, on by default, `--test=false` skips): after build and
+  lint it runs `nx run-many -t test` over the **whole generated workspace**, which is what a
+  user's `yarn test` does. It must be green with no Redis and no network. This is the gate
+  that caught `Cannot find package 'redis-memory-server'` in every fresh project (the
+  maintainer-only Redis tests are now excluded from scaffolds in `manifest/resolve.ts`).
+- **Gateway probes** (`scripts/smoke-probes.mjs`, unit-tested in
+  `smoke-probes.unit.test.mjs`): "the services stayed up" is not "the product works", so after
+  the boot window the smoke talks to the booted gateway.
+  - `api=graphql|both`: `{ health }` answers on `/api/graphql`, and with auth an anonymous
+    `{ me }` is 401.
+  - auth + `--session=memory`: the first-user login journey over REST. Login as an unknown user
+    must be `401 invalid_credentials` (it was a generic 500: a plain `Error` from the strategy
+    is scrubbed by Nest's RPC filter and the gateway cannot map it), then register, login (an
+    `icore_sid` cookie), `GET /api/auth/session` with it (`200`: session store, `AuthGuard` and
+    the auth MS round trip), and a wrong password (`401`). Services boot on the in-memory
+    fake because the smoke has no provider keys, so this exercises the gateway, guards and
+    session store, not a real provider. `--session=memory` only because the redis default needs
+    a Redis service the job does not have. `auth-burst` allows 10 requests a minute and the
+    journey sends 5, so after the first answer nothing is retried.
 - Non-blocking — run it from the Actions tab before promoting `dev → main`.
 
 Run locally:
