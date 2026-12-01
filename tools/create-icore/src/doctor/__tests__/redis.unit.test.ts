@@ -1,0 +1,90 @@
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { checkRedis, parseRedisUrl } from '../checks/redis.js';
+import { checkPorts } from '../checks/ports.js';
+import { DEFAULT_CHECKS } from '../run.js';
+import type { BlueprintJson } from '../../manifest/blueprint.js';
+import { fakeDeps } from './helpers.js';
+
+const bp = (o: Partial<BlueprintJson> = {}): BlueprintJson =>
+  ({ host: 'node', transport: 'tcp', jobs: 'none', ...o }) as unknown as BlueprintJson;
+
+async function project(apiEnv: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'doctor-redis-'));
+  await mkdir(join(dir, 'apps/api'), { recursive: true });
+  await writeFile(join(dir, 'apps/api/.env'), apiEnv);
+  await writeFile(join(dir, 'apps/api/.env.example'), '');
+  return dir;
+}
+
+describe('parseRedisUrl', () => {
+  it('parses host and port', () => {
+    expect(parseRedisUrl('redis://localhost:6379')).toEqual({ host: 'localhost', port: 6379 });
+    expect(parseRedisUrl('redis://:pw@host:6380/1')).toEqual({ host: 'host', port: 6380 });
+    expect(parseRedisUrl('rediss://h')).toEqual({ host: 'h', port: 6379 });
+    expect(parseRedisUrl('not a url')).toBeNull();
+  });
+});
+
+describe('checkRedis', () => {
+  const url = 'SESSION_REDIS_URL=redis://:topsecret@localhost:6379\n';
+
+  it('is skipped on cloudflare', async () => {
+    const dir = await project(url);
+    expect(
+      await checkRedis({ projectDir: dir, blueprint: bp({ host: 'cloudflare' }) }, fakeDeps()),
+    ).toEqual([]);
+  });
+
+  it('is skipped when memory sessions, tcp transport and no jobs', async () => {
+    const dir = await project(`SESSION_STORE=memory\n${url}`);
+    expect(await checkRedis({ projectDir: dir, blueprint: bp() }, fakeDeps())).toEqual([]);
+  });
+
+  it('warns when unset SESSION_STORE and Redis is unreachable, without leaking the password', async () => {
+    const dir = await project(url);
+    const r = await checkRedis(
+      { projectDir: dir, blueprint: bp() },
+      fakeDeps({ tcpOpen: async () => false }),
+    );
+    expect(r[0]?.level).toBe('warn');
+    expect(r[0]?.message).toContain('6379');
+    expect(JSON.stringify(r)).not.toContain('topsecret');
+  });
+
+  it('is ok when reachable', async () => {
+    const dir = await project(url);
+    const tcpOpen = vi.fn(async () => true);
+    const r = await checkRedis({ projectDir: dir, blueprint: bp() }, fakeDeps({ tcpOpen }));
+    expect(r[0]?.level).toBe('ok');
+    expect(tcpOpen).toHaveBeenCalledWith('localhost', 6379, 1000);
+  });
+
+  it.each([[{ jobs: 'bullmq' }], [{ transport: 'redis' }]])(
+    'is needed for %o even with memory sessions',
+    async (over) => {
+      const dir = await project(`SESSION_STORE=memory\n${url}`);
+      const r = await checkRedis(
+        { projectDir: dir, blueprint: bp(over) },
+        fakeDeps({ tcpOpen: async () => false }),
+      );
+      expect(r[0]?.level).toBe('warn');
+    },
+  );
+
+  it('works without any .env', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'doctor-redis-'));
+    await expect(
+      checkRedis({ projectDir: dir, blueprint: bp() }, fakeDeps()),
+    ).resolves.toBeDefined();
+  });
+});
+
+describe('DEFAULT_CHECKS', () => {
+  it('includes the ports and redis checks', () => {
+    expect(DEFAULT_CHECKS).toContain(checkPorts);
+    expect(DEFAULT_CHECKS).toContain(checkRedis);
+  });
+});

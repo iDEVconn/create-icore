@@ -3,6 +3,8 @@ import { loadBlueprint } from './checks/blueprint.js';
 import { checkNode } from './checks/node.js';
 import { checkEnvFiles } from './checks/env.js';
 import { checkAuthSecret } from './checks/secret.js';
+import { checkPorts } from './checks/ports.js';
+import { checkRedis } from './checks/redis.js';
 import type { BlueprintJson } from '../manifest/blueprint.js';
 import type { Check, CheckResult, DoctorDeps } from './types.js';
 
@@ -12,6 +14,8 @@ export const DEFAULT_CHECKS: Check[] = [
   checkDependencies,
   checkEnvFiles,
   checkAuthSecret,
+  checkPorts,
+  checkRedis,
 ];
 
 function describe(err: unknown): string {
