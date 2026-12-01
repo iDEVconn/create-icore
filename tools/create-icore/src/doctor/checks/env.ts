@@ -19,21 +19,25 @@ export const checkEnvFiles: Check = async (ctx) => {
       continue;
     }
     const example = parseEnv(await readFile(join(dir, '.env.example'), 'utf8'));
-    let bad = 0;
+    const bad: string[] = [];
     for (const [key, exampleValue] of example) {
       if (exampleValue === '') continue;
-      const value = env.get(key) ?? '';
-      if (value === '' || isPlaceholder(value)) {
-        bad++;
-        results.push({
-          id: 'env',
-          level: 'warn',
-          message: `${label}: ${key} is empty or still a placeholder`,
-          hint: `Set a real value for ${key} in ${label}.`,
-        });
-      }
+      const value = env.get(key);
+      if (value === undefined) continue; // not applicable: the generator removed it
+      if (value === '' || isPlaceholder(value)) bad.push(key);
     }
-    if (bad === 0) results.push({ id: 'env', level: 'ok', message: `${label} is filled in` });
+    if (bad.length === 0) {
+      results.push({ id: 'env', level: 'ok', message: `${label} is filled in` });
+    } else {
+      const shown = bad.slice(0, 5).join(', ');
+      const more = bad.length > 5 ? ` and ${bad.length - 5} more` : '';
+      results.push({
+        id: 'env',
+        level: 'warn',
+        message: `${label}: ${bad.length} key(s) are empty or still placeholders: ${shown}${more}`,
+        hint: `Set real values in ${label} for the features you use.`,
+      });
+    }
   }
   return results;
 };
