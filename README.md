@@ -1,6 +1,6 @@
 # iCore
 
-> Bootstrap scaffold for Nx + NestJS + React projects with swappable auth, storage, db, payment, and jobs providers.
+> Bootstrap scaffold for Nx + NestJS + React projects with swappable auth, storage, db, payment, jobs and AI providers, on Node or Cloudflare Workers.
 
 iCore is the monorepo that powers [`@idevconn/create-icore`](https://www.npmjs.com/package/@idevconn/create-icore) — the CLI that scaffolds new full-stack projects in seconds. One command, your choice of providers, and a runnable monorepo on the other end.
 
@@ -37,21 +37,38 @@ pnpm create @idevconn/icore my-saas --auth=firebase --db=firebase --upload=cloud
 
 # Skip all add-ons, just gateway + auth + shadcn
 npm init @idevconn/icore my-app -- --auth=supabase --db=supabase --upload=none
+
+# Fully non-interactive (CI, scripts, agents): --yes takes the default for anything not given
+npm init @idevconn/icore my-app -- --yes --ui=antd --no-install
+
+# No login at all: a simple SPA
+npm init @idevconn/icore spa-app -- --auth=none --upload=none
+
+# GraphQL API, or one Cloudflare Worker instead of Node processes
+npm init @idevconn/icore my-app -- --auth=supabase --db=supabase --upload=supabase --api=graphql
+npm init @idevconn/icore my-app -- --host=cloudflare --auth=supabase --db=d1 --upload=r2
 ```
+
+Without a terminal the CLI never prompts: every choice must be a flag (or use `--yes`), otherwise it exits 1 and lists the missing flags.
 
 The CLI prompts (interactive) or accepts flags (non-interactive) for:
 
 | Dimension         | Choices                                                                                                                                                                                                                                                                                       |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Auth**          | Supabase, Firebase — both support password + magic-link + OAuth (Google/GitHub)                                                                                                                                                                                                               |
-| **Database**      | Supabase Postgres, Firestore, MongoDB, Postgres, SQLite or Cloudflare D1 — fully independent of `--auth`                                                                                                                                                                                      |
+| **Host**          | Node processes (default), or one Cloudflare Worker (`--host=cloudflare`: D1 + R2, Supabase for auth only)                                                                                                                                                                                     |
+| **Auth**          | Supabase, Firebase, MongoDB, PostgreSQL, or `none` (no login). Supabase and Firebase support password + magic-link + OAuth (Google/GitHub) and forgot-password                                                                                                                                |
+| **Database**      | Supabase Postgres, Firestore, MongoDB, Postgres, SQLite, Cloudflare D1 or `none` — independent of `--auth`                                                                                                                                                                                    |
 | **File upload**   | Supabase Storage, Firebase Cloud Storage, Cloudinary, MinIO, Cloudflare R2, MongoDB GridFS, `none`                                                                                                                                                                                            |
 | **Payment**       | PayPal via `@idevconn/payment`, or `none` (opt-in)                                                                                                                                                                                                                                            |
 | **Jobs**          | BullMQ + bull-board admin UI, or `none` (opt-in, requires Redis)                                                                                                                                                                                                                              |
-| **UI library**    | shadcn/Tailwind, **Ant Design**, **MUI**                                                                                                                                                                                                                                                      |
-| **Transport**     | TCP, Redis, NATS                                                                                                                                                                                                                                                                              |
+| **AI**            | `@idevconn/llm-router` orchestrator (Gemini / Claude / OpenAI, optional RAG, usage tracking), or `none`                                                                                                                                                                                       |
+| **API style**     | REST (default), GraphQL, or both (`--api`)                                                                                                                                                                                                                                                    |
+| **UI library**    | shadcn/Tailwind, Ant Design, MUI, or `none` (API only)                                                                                                                                                                                                                                        |
+| **Transport**     | TCP (default), Redis, NATS, MQTT, RabbitMQ, Kafka                                                                                                                                                                                                                                             |
 | **Sessions**      | Redis (default) or in-memory (`--session=memory`, no Redis service)                                                                                                                                                                                                                           |
 | **Microservices** | Add NestJS services via `yarn nx g @icore/workspace-plugin:microservice <name>` or Python services via `yarn nx g @icore/workspace-plugin:python-service <name>` (see [NestJS guide](./docs/articles/microservice-plugin.md) / [Python guide](./docs/articles/python-microservice-plugin.md)) |
+
+Every option, which combinations are legal and what ends up on disk: [`docs/runbooks/create-icore-blueprint-options.md`](./docs/runbooks/create-icore-blueprint-options.md).
 
 After scaffolding:
 
@@ -66,6 +83,17 @@ yarn dev          # gateway + auth MS + upload MS (+ payment/notes/jobs if opted
 Or run the whole backend stack in docker via `docker compose up` (see [`docs/runbooks/local-docker.md`](./docs/runbooks/local-docker.md)).
 
 Full CLI docs: [`tools/create-icore/README.md`](./tools/create-icore/README.md).
+
+### Upgrading an existing project
+
+Projects scaffolded by an older version can absorb generator and template fixes without regenerating:
+
+```bash
+cd my-existing-project
+npx @idevconn/create-icore migrate --to=latest   # needs a clean git working tree
+```
+
+See [Migrating an existing project](./tools/create-icore/README.md#migrating-an-existing-project) and [`docs/runbooks/authoring-a-migration.md`](./docs/runbooks/authoring-a-migration.md).
 
 ## Adding Microservices
 
@@ -127,53 +155,56 @@ yarn nx typecheck <name>   # Strict type check with Mypy
 
 ## What's inside the scaffold
 
-| Layer         | Stack                                                                                                 |
-| ------------- | ----------------------------------------------------------------------------------------------------- |
-| Monorepo      | Nx 22.7 + yarn 4                                                                                      |
-| Gateway       | NestJS 11 + Swagger + Throttler + CASL guards + cookie-parser (OAuth state)                           |
-| Auth MS       | Supabase or Firebase via `AuthStrategy` (password + magic-link + Google/GitHub OAuth) + `ADMINS_LIST` |
-| Upload MS     | Supabase / Firebase / Cloudinary via `StorageStrategy` factory (or opt-out)                           |
-| Notes sample  | Owner-scoped CRUD via `DBStrategy` + gateway + 3-template UI (demo of the full stack)                 |
-| Payment MS    | `@idevconn/payment` registry (PayPal default) — opt-in via `--payment=paypal`                         |
-| Jobs MS       | BullMQ workers (email / image-process / cleanup stubs) + bull-board admin UI — opt-in `--jobs=bullmq` |
-| Transports    | TCP / Redis / NATS — same env contract across all MSes                                                |
-| Client        | Vite 6 + React 19 + shadcn/Tailwind 4 or Ant Design 6 or MUI 9 + TanStack Router + Query + Zustand    |
-| i18n          | i18next + react-i18next (en / ru / he with RTL)                                                       |
-| Form blocking | `@idevconn/use-draft` — global dirty-state with router + browser-close blocking                       |
-| Tests         | Vitest 4 unit + Playwright smoke                                                                      |
-| Microservices | Local generator (`@icore/workspace-plugin`) for scaffolding & wiring new services                     |
-| Docker        | `Dockerfile.{gateway,ms-auth,ms-upload,ms-jobs}` + `docker-compose.yml` (gateway + MSes + redis)      |
-| Publish       | changesets + OIDC trusted publishing + npm provenance                                                 |
-| CI            | nx affected lint/test/build matrix + docker build matrix (main only) + auto sync-main-to-dev          |
+| Layer         | Stack                                                                                                                              |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Monorepo      | Nx 24 + yarn 4 (npm and pnpm supported), Node 24, TypeScript 6                                                                     |
+| Gateway       | NestJS 12 + Swagger + Throttler + CASL guards; BFF session auth (httpOnly cookie + CSRF); optional GraphQL (`--api`)               |
+| Auth MS       | Supabase, Firebase, MongoDB or PostgreSQL via `AuthStrategy` (password, magic-link, OAuth, forgot-password) + `ADMINS_LIST`        |
+| Upload MS     | Supabase / Firebase / Cloudinary / MinIO / R2 / GridFS via `StorageStrategy` (or opt-out)                                          |
+| Notes sample  | Owner-scoped CRUD via `DBStrategy` + gateway + UI (demo of the full stack, optional)                                               |
+| Payment MS    | `@idevconn/payment` registry (PayPal default), opt-in via `--payment=paypal`                                                       |
+| Jobs MS       | BullMQ workers + bull-board admin UI, opt-in via `--jobs=bullmq`                                                                   |
+| AI MS         | `@idevconn/llm-router` orchestration, optional RAG (pgvector) and usage tracking, opt-in via `--ai=llm-router`                     |
+| Cloudflare    | `apps/worker`: one Worker hosting the gateway and microservices in-process, Durable Object sessions, D1 + R2 (`--host=cloudflare`) |
+| Transports    | TCP / Redis / NATS / MQTT / RabbitMQ / Kafka, same env contract across all microservices                                           |
+| Client        | Vite 8 + React 19 + shadcn/Tailwind 4, Ant Design 6 or MUI 9 + TanStack Router + Query + Zustand                                   |
+| i18n          | i18next + react-i18next (en / ru / he with RTL)                                                                                    |
+| Form blocking | `@idevconn/use-draft`: global dirty-state with router + browser-close blocking                                                     |
+| Tests         | Vitest 5 unit + contract tests per strategy + Playwright smoke                                                                     |
+| Microservices | Local generator (`@icore/workspace-plugin`) for scaffolding and wiring new NestJS or Python services                               |
+| Docker        | `Dockerfile.*` per service + `docker-compose.yml` (gateway, microservices, optional Redis)                                         |
+| Publish       | changesets + OIDC trusted publishing + npm provenance                                                                              |
+| CI            | nx affected lint/test/build, scaffold smoke matrix, docker build matrix (main only), weekly security audit, auto sync-main-to-dev  |
 
 ## Layout
 
 ```
 icore/
 ├── apps/
-│   ├── api/                                       # NestJS gateway
+│   ├── api/                                       # NestJS gateway (REST, optional GraphQL)
+│   ├── worker/                                    # Cloudflare Workers host (--host=cloudflare)
 │   ├── microservices/
-│   │   ├── auth/                                  # @MessagePattern: verify/login/signup/refresh/magicLink/oauth
+│   │   ├── auth/                                  # @MessagePattern: verify/login/signup/refresh/magicLink/oauth/profile
 │   │   ├── upload/                                # @MessagePattern: storage.upload/remove/signedUrl/list
 │   │   ├── payment/                               # @MessagePattern: payment.createOrder/captureOrder (opt-in)
 │   │   ├── notes/                                 # @MessagePattern: notes.list/get/create/update/delete (sample)
-│   │   └── jobs/                                  # BullMQ Workers (opt-in)
+│   │   ├── jobs/                                  # BullMQ Workers (opt-in)
+│   │   └── ai-orchestrator/                       # LLM routing, RAG, usage tracking (opt-in)
 │   └── templates/{client-shadcn,client-antd,client-mui}/  # Vite + 3 UI variants
 ├── libs/
-│   ├── shared/                                    # contracts, CASL, transport, Note + Jobs types, in-memory fakes
-│   ├── auth-strategies/{supabase,firebase}/
-│   ├── storage-strategies/{supabase,firebase,cloudinary}/
-│   ├── db-strategies/{supabase,firestore}/
-│   ├── auth-client/                               # gateway → auth MS
-│   ├── upload-client/                             # gateway → upload MS
-│   ├── payment-client/                            # gateway → payment MS
-│   ├── notes-client/                              # gateway → notes MS
-│   ├── jobs-client/                               # any consumer → Redis (BullMQ Queue)
+│   ├── shared/                                    # contracts, CASL, transport, session stores, in-memory fakes
+│   ├── auth-strategies/{supabase,firebase,mongodb,postgres}/
+│   ├── storage-strategies/{supabase,firebase,cloudinary,minio,r2,mongodb}/
+│   ├── db-strategies/{supabase,firebase,mongodb,postgres,sqlite,d1}/
+│   ├── auth-client/ upload-client/ payment-client/ notes-client/ jobs-client/ ai-client/   # gateway → MS clients
+│   ├── firebase-admin/                            # shared firebase-admin init
+│   ├── vite-plugins/                              # shared Vite config helpers
 │   └── template-shared/                           # library-agnostic React foundation
-├── Dockerfile.{gateway,ms-auth,ms-upload,ms-jobs}
+├── Dockerfile.*
 ├── docker-compose.yml
+├── docs/                                          # architecture, runbooks, specs and plans
 └── tools/
-    ├── create-icore/                              # the published CLI
+    ├── create-icore/                              # the published CLI (+ `migrate`)
     └── workspace-plugin/                          # custom generator plugin (@icore/workspace-plugin)
 ```
 
@@ -185,7 +216,7 @@ icore/
 4. Changesets drive the npm release flow — add a `.changeset/*.md` for any consumer-facing change to `@idevconn/create-icore`.
 5. Internal `@icore/*` libs are ignored by changesets (never published).
 
-Full agent + contributor rules: [`AGENTS.md`](./AGENTS.md). Architecture overview: [`docs/architecture.md`](./docs/architecture.md). Spec + plans: [`docs/superpowers/`](./docs/superpowers/).
+Security reports: see [`SECURITY.md`](./SECURITY.md). Full agent + contributor rules: [`AGENTS.md`](./AGENTS.md). Architecture overview: [`docs/architecture.md`](./docs/architecture.md). Spec + plans: [`docs/superpowers/`](./docs/superpowers/).
 
 ## License
 
