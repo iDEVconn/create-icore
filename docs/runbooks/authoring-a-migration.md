@@ -62,7 +62,13 @@ migrate` from inside it) — confirms the `dist/migrations/codemods/<id>.js`
 
 - `--agent=<id>` (or the interactive pick among installed agents) launches that coding agent with a prompt built from the entry's description and diff. `--agent=false`, a non-interactive terminal or no installed agent falls back to printing the instructions and pausing.
 - The agent must not commit. When it exits cleanly with changes, `create-icore` prints `git status --short` and `git diff HEAD --stat` and asks for confirmation.
-- On yes, `create-icore` stages everything and commits `migrate: <id>` itself, then continues with the next entry. On no, if the agent committed by itself, exited non-zero, changed nothing, or the commit failed, the changes stay in the working tree and the run pauses; re-running resumes.
+- On yes, `create-icore` stages everything and commits `migrate: <id>` itself, then continues with the next entry.
+- Every other outcome pauses the run, and the next `migrate` refuses a dirty working tree, so first get to a clean tree:
+  - The agent made its own commit: it is not treated as reviewed. Inspect it with `git log`; keep or undo it, then re-run (the tree must be clean).
+  - The agent exited non-zero with no leftover edits, or changed nothing: the tree is clean, just re-run.
+  - The agent exited non-zero and left edits: commit them yourself (message containing `migrate: <id>`) or discard them (`git restore .`), then re-run.
+  - You answered No at the confirmation: the changes stay unstaged in the tree; commit them as `migrate: <id>` or discard them, then re-run.
+  - The commit failed (for example a failing hook): `git add -A` already ran, so the changes are left staged. Fix the cause and commit as `migrate: <id>`, or `git reset` and discard, then re-run.
 - `migrate --dry-run` shows where the run would pause without launching anything.
 
 Write the entry's `description` so an agent can act on it unattended; it is the main input of that prompt.

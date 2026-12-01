@@ -71,8 +71,8 @@ a combo doesn't generate are trimmed automatically.
 - **Doctor step** (install mode, after the test phase and before boot, whether or not `--run` is
   passed): runs the built `dist/cli.js doctor` in the generated project and prints the report.
   Exit 1 (any `ERROR`) fails the smoke; warnings are allowed because a fresh project has
-  placeholder provider credentials. Needs `yarn nx build create-icore` first. Verified with a real
-  install run without `--run`, so it needs no free ports.
+  placeholder provider credentials. Needs `yarn nx build create-icore` first. It runs before the boot
+  phase, so it also runs in an install run without `--run` (which needs no free ports).
 - **Gateway probes** (`scripts/smoke-probes.mjs`, unit-tested in
   `smoke-probes.unit.test.mjs`): "the services stayed up" is not "the product works", so after
   the boot window the smoke talks to the booted gateway.
