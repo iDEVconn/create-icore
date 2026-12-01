@@ -5,21 +5,10 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { computePlan } from './plan.js';
 import { runMigrate } from './run.js';
+import { parseMigrateFlags } from './flags.js';
 import { createMigrateDeps, resolvePackageRoot } from './migrate-deps.js';
 import type { RegistryEntry, RegistryFile } from '../migrations/build-registry.js';
 import type { BlueprintJson } from '../manifest/blueprint.js';
-
-function parseMigrateFlags(argv: string[]): { to?: string } {
-  const flags: { to?: string } = {};
-  for (const arg of argv) {
-    if (arg.startsWith('--to=')) flags.to = arg.slice('--to='.length);
-    // --continue is a documented no-op: re-running this command always
-    // resumes correctly on its own (progress is derived from git history,
-    // never stored) — kept as a recognized flag purely for expectation
-    // parity with `nx migrate`'s own --continue.
-  }
-  return flags;
-}
 
 function highestVersion(registry: RegistryFile): string {
   return registry.entries.reduce(

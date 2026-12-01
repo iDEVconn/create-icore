@@ -69,6 +69,35 @@ describe('runMigrate', () => {
     expect(deps.bumpGeneratorVersion).not.toHaveBeenCalled();
   });
 
+  it('continues past an ai-prompt entry when onAiPrompt resolves applied', async () => {
+    const codemodFn = vi.fn().mockResolvedValue(undefined);
+    const deps = makeDeps({ loadCodemod: vi.fn().mockResolvedValue(codemodFn) });
+    const plan = [
+      entry({ id: 'prompt-one', kind: 'ai-prompt', version: '0.2.0' }),
+      entry({ id: 'then-codemod', version: '0.3.0' }),
+    ];
+    const result = await runMigrate('/proj', plan, '0.3.0', deps, async () => 'applied');
+    expect(result).toBe('completed');
+    expect(codemodFn).toHaveBeenCalledTimes(1);
+    expect(deps.bumpGeneratorVersion).toHaveBeenCalledWith('/proj', '0.3.0');
+  });
+
+  it.each([
+    ['paused', async () => 'paused' as const],
+    ['undefined', async () => undefined],
+    ['nothing', () => undefined],
+  ])('pauses when onAiPrompt returns %s', async (_name, cb) => {
+    const deps = makeDeps();
+    const plan = [
+      entry({ id: 'prompt-one', kind: 'ai-prompt', version: '0.2.0' }),
+      entry({ id: 'never-reached', version: '0.3.0' }),
+    ];
+    const result = await runMigrate('/proj', plan, '0.3.0', deps, cb);
+    expect(result).toBe('paused');
+    expect(deps.isApplied).toHaveBeenCalledTimes(1);
+    expect(deps.loadCodemod).not.toHaveBeenCalled();
+  });
+
   it('skips entries already marked applied', async () => {
     const codemodFn = vi.fn().mockResolvedValue(undefined);
     const deps = makeDeps({
