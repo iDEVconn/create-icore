@@ -188,7 +188,12 @@ async function rewriteClientPaths(clientDir: string, ui: string): Promise<void> 
       const next = raw
         .replaceAll('../../../', '../../')
         .replaceAll(`apps/templates/client-${ui}`, 'apps/client')
-        .replaceAll(`client-${ui}`, 'client');
+        .replaceAll(`client-${ui}`, 'client')
+        // Per-template ports (antd 4201, mui 4202) only exist so the monorepo can run the
+        // template e2e suites in parallel. A generated project has ONE client, and
+        // CLIENT_ORIGIN / the CLI hint / CORS all say 4200.
+        .replace(/commonServer\(420[12]\)/g, 'commonServer(4200)')
+        .replace(/(preview:\s*\{\s*port:\s*)420[12]/g, '$14200');
       if (next !== raw) await writeFile(path, next);
     } catch {
       // file may not exist in this template variant

@@ -41,6 +41,25 @@ describe('MongoDbAuthStrategy', () => {
     return strategy;
   });
 
+  describe('signIn() errors', () => {
+    // RpcException, not a plain Error: Nest's RPC filter scrubs a plain Error to
+    // "Internal server error", which the gateway then answered with a 500.
+    it.each([
+      ['unknown user', 'nobody@x.com', 'pw12345!'],
+      ['wrong password', 'known@x.com', 'wrong-pw'],
+    ])('%s -> RpcException(invalid_credentials)', async (_label, email, password) => {
+      const s = new MongoDbAuthStrategy({
+        connection,
+        jwtSecret: 'test-secret',
+        jwtExpiresIn: '1h',
+      });
+      await s.signUp('known@x.com', 'pw12345!');
+      const err = await s.signIn(email, password).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(RpcException);
+      expect((err as RpcException).getError()).toBe('invalid_credentials');
+    });
+  });
+
   describe('refresh()', () => {
     it("throws RpcException('invalid_refresh_token') on a genuinely dead refresh token", async () => {
       // RpcException (not a plain Error) is required here — NestJS's RPC

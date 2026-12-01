@@ -9,8 +9,8 @@ export function authEmailNotice(authProvider: CreateIcoreOptions['authProvider']
   if (authProvider === 'supabase') {
     return [
       'Supabase email links: open your project → Authentication → URL Configuration and set',
-      '  • Site URL = your client URL (CLIENT_ORIGIN in apps/api/.env). The default is http://localhost:3000,',
-      '    so confirmation emails would otherwise point there.',
+      "  • Site URL = your client URL (CLIENT_ORIGIN in apps/api/.env). Supabase's own default Site URL is",
+      '    http://localhost:3000, so confirmation emails would otherwise point there.',
       '  • Redirect URLs = <CLIENT_ORIGIN>/auth/callback and <CLIENT_ORIGIN>/reset-password',
       'Forgot password: Authentication → Email Templates → Reset Password — link to',
       '  {{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery',

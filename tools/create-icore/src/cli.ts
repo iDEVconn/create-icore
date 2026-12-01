@@ -33,7 +33,12 @@ async function main() {
     process.exit(1);
   }
 
-  const opts = await collectOptions({ argv: process.argv.slice(2), cwd: process.cwd() });
+  const opts = await collectOptions({
+    argv: process.argv.slice(2),
+    cwd: process.cwd(),
+    // clack cannot prompt without a terminal: it would wait on a closed stdin and exit 0.
+    nonInteractive: !process.stdin.isTTY,
+  });
 
   if (existsSync(opts.targetDir)) {
     p.log.error(`Target directory already exists: ${opts.targetDir}`);

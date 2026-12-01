@@ -47,6 +47,32 @@ function isGenuineTokenRejection(
   return status >= 400 && status < 500;
 }
 
+/**
+ * Maps a supabase-js sign-in error onto a code that survives the MS transport (only an
+ * RpcException does; a plain Error reaches the gateway as "Internal server error" -> 500).
+ * Returns undefined for anything unrecognised, which stays a genuine 500.
+ */
+function classifySignInError(
+  error: { code?: string; status?: number; message?: string } | null,
+): 'email_not_confirmed' | 'invalid_credentials' | 'auth_provider_unavailable' | undefined {
+  if (!error) return undefined;
+  if (error.code === 'email_not_confirmed') return 'email_not_confirmed';
+  if (
+    error.code === 'invalid_credentials' ||
+    (error.status === 400 && /invalid login credentials/i.test(error.message ?? ''))
+  ) {
+    return 'invalid_credentials';
+  }
+  // No HTTP answer (status 0: network/DNS, e.g. placeholder SUPABASE_URL), a rejected API
+  // key (401/403: placeholder anon key) or a provider 5xx: the provider is not usable, which
+  // is not the user's fault.
+  const status = error.status;
+  if (status === 0 || status === 401 || status === 403 || (status !== undefined && status >= 500)) {
+    return 'auth_provider_unavailable';
+  }
+  return undefined;
+}
+
 export class SupabaseAuthStrategy implements AuthStrategy {
   private readonly client: SupabaseClient;
 
@@ -84,9 +110,8 @@ export class SupabaseAuthStrategy implements AuthStrategy {
     if (error || !data.session) {
       // RpcException (not a plain Error) so the code survives the MS transport
       // and the gateway can answer 403 instead of a scrubbed 500.
-      if ((error as { code?: string } | null)?.code === 'email_not_confirmed') {
-        throw new RpcException('email_not_confirmed');
-      }
+      const code = classifySignInError(error);
+      if (code) throw new RpcException(code);
       throw new Error(error?.message ?? 'invalid_credentials');
     }
     return this.toSession(data.session);

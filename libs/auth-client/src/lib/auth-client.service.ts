@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ClientProxy } from '@nestjs/microservices';
@@ -19,7 +20,15 @@ import type {
 } from '@icore/shared';
 import { AUTH_CLIENT } from './auth-client.tokens';
 
+/** The provider is not configured (placeholder URL/key) or unreachable: 503, not a vague 500. */
+class AuthProviderUnavailableException extends ServiceUnavailableException {
+  constructor() {
+    super('auth_provider_unavailable: the auth provider is not configured or unreachable');
+  }
+}
+
 const RPC_ERROR_MAP: Record<string, new (message: string) => Error> = {
+  auth_provider_unavailable: AuthProviderUnavailableException,
   user_already_exists: ConflictException,
   invalid_credentials: UnauthorizedException,
   invalid_refresh_token: UnauthorizedException,
