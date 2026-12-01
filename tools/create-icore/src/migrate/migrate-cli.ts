@@ -20,7 +20,7 @@ function highestVersion(registry: RegistryFile): string {
   );
 }
 
-async function loadRegistry(packageRoot?: string): Promise<RegistryFile> {
+export async function loadRegistry(packageRoot?: string): Promise<RegistryFile> {
   const root = packageRoot ?? resolvePackageRoot();
   const raw = await readFile(join(root, 'migrations', 'registry.json'), 'utf8');
   return JSON.parse(raw) as RegistryFile;

@@ -50,7 +50,7 @@ export async function readSelfVersion(): Promise<string | null> {
   }
 }
 
-async function fetchLatestVersion(timeoutMs = 1500): Promise<string | null> {
+export async function fetchLatestVersion(timeoutMs = 1500): Promise<string | null> {
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
