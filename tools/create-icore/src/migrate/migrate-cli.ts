@@ -8,6 +8,8 @@ import { runMigrate } from './run.js';
 import { parseMigrateFlags } from './flags.js';
 import { classifyPlan, formatDryRun } from './dry-run.js';
 import { createMigrateDeps, resolvePackageRoot } from './migrate-deps.js';
+import { createAiPromptHandler, createHandoffDeps, type HandoffDeps } from './agent/handoff.js';
+import { createSelectDeps, selectAgent, type AgentSelection } from './agent/select.js';
 import type { RegistryEntry, RegistryFile } from '../migrations/build-registry.js';
 import type { BlueprintJson } from '../manifest/blueprint.js';
 
@@ -37,6 +39,7 @@ export async function runMigrateCli(
   argv: string[],
   projectDir: string = process.cwd(),
   packageRoot?: string,
+  overrides: { select?: () => Promise<AgentSelection>; handoff?: HandoffDeps } = {},
 ): Promise<void> {
   const flags = parseMigrateFlags(argv);
 
@@ -89,7 +92,13 @@ export async function runMigrateCli(
     }
     return;
   }
-  const result = await runMigrate(projectDir, plan, targetVersion, deps, printAiPromptInstructions);
+  const onAiPrompt = createAiPromptHandler({
+    projectDir,
+    select: overrides.select ?? (() => selectAgent(flags.agent, createSelectDeps())),
+    deps: overrides.handoff ?? createHandoffDeps(),
+    printInstructions: printAiPromptInstructions,
+  });
+  const result = await runMigrate(projectDir, plan, targetVersion, deps, onAiPrompt);
 
   if (result === 'up-to-date') p.outro(kleur.green('Already up to date.'));
   else if (result === 'paused') p.outro(kleur.yellow('Paused — see instructions above.'));
