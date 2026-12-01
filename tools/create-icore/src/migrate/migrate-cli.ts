@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { computePlan } from './plan.js';
 import { runMigrate } from './run.js';
 import { parseMigrateFlags } from './flags.js';
+import { classifyPlan, formatDryRun } from './dry-run.js';
 import { createMigrateDeps, resolvePackageRoot } from './migrate-deps.js';
 import type { RegistryEntry, RegistryFile } from '../migrations/build-registry.js';
 import type { BlueprintJson } from '../manifest/blueprint.js';
@@ -70,6 +71,24 @@ export async function runMigrateCli(
 
   const plan = computePlan(registry, currentVersion, targetVersion, projectAxes);
   const deps = createMigrateDeps({ packageRoot });
+  if (flags.dryRun) {
+    const applied = new Set<string>();
+    for (const entry of plan) {
+      if (await deps.isApplied(entry.id, projectDir)) applied.add(entry.id);
+    }
+    const lines = formatDryRun(classifyPlan(plan, applied), {
+      currentVersion,
+      targetVersion,
+      agent: flags.agent === false ? undefined : flags.agent,
+    });
+    if (plan.length === 0) {
+      p.outro(kleur.green('Already up to date.'));
+    } else {
+      for (const line of lines) p.log.info(line);
+      p.outro(kleur.cyan('Dry run complete.'));
+    }
+    return;
+  }
   const result = await runMigrate(projectDir, plan, targetVersion, deps, printAiPromptInstructions);
 
   if (result === 'up-to-date') p.outro(kleur.green('Already up to date.'));
