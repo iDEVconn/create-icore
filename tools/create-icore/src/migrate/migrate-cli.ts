@@ -1,6 +1,5 @@
 import * as p from '@clack/prompts';
 import kleur from 'kleur';
-import semver from 'semver';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { computePlan, highestVersion, projectAxesFromBlueprint } from './plan.js';
