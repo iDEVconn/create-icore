@@ -65,11 +65,11 @@ describe('checkPorts', () => {
     expect(r[0]?.message.match(/4001/g)).toHaveLength(1);
   });
 
-  it('reports nothing useful without .env files', async () => {
+  it('is skipped (no result) when no port was found', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'doctor-ports-'));
     const tcpOpen = vi.fn(async () => true);
     const r = await checkPorts({ projectDir: dir, blueprint }, fakeDeps({ tcpOpen }));
     expect(tcpOpen).not.toHaveBeenCalled();
-    expect(r.every((x) => x.level === 'ok')).toBe(true);
+    expect(r).toEqual([]);
   });
 });

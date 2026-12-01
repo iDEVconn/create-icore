@@ -109,6 +109,26 @@ describe('checkGeneratorVersion', () => {
     expect(none.every((r) => r.level === 'ok')).toBe(true);
   });
 
+  it('warns (never errors) when isApplied throws, e.g. outside a git repository', async () => {
+    const deps = fakeDeps({
+      registry: async () => ({ entries: [entry()] }),
+      isApplied: async () => {
+        throw new Error('not a git repository');
+      },
+    });
+    const res = await checkGeneratorVersion(ctx(bp()), deps);
+    expect(res.some((r) => r.level === 'error')).toBe(false);
+    const w = res.find((r) => r.level === 'warn');
+    expect(w?.message).toContain('not a git repository');
+  });
+
+  it('warns (never errors) on a malformed generatorVersion', async () => {
+    const deps = fakeDeps({ registry: async () => ({ entries: [entry()] }) });
+    const res = await checkGeneratorVersion(ctx(bp({ generatorVersion: 'banana' })), deps);
+    expect(res.some((r) => r.level === 'error')).toBe(false);
+    expect(res.some((r) => r.level === 'warn' && r.message.includes('banana'))).toBe(true);
+  });
+
   it('is part of DEFAULT_CHECKS', () => {
     expect(DEFAULT_CHECKS).toContain(checkGeneratorVersion);
   });

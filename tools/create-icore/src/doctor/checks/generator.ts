@@ -10,15 +10,26 @@ export const checkGeneratorVersion: Check = async (ctx, deps) => {
   const projectVersion = blueprint.generatorVersion ?? '0.0.0';
 
   const registry = await deps.registry();
-  const planned = computePlan(
-    registry,
-    projectVersion,
-    highestVersion(registry),
-    projectAxesFromBlueprint(blueprint),
-  );
   const pending = [];
-  for (const entry of planned) {
-    if (!(await deps.isApplied(entry.id, projectDir))) pending.push(entry);
+  try {
+    const planned = computePlan(
+      registry,
+      projectVersion,
+      highestVersion(registry),
+      projectAxesFromBlueprint(blueprint),
+    );
+    for (const entry of planned) {
+      if (!(await deps.isApplied(entry.id, projectDir))) pending.push(entry);
+    }
+  } catch (err) {
+    // Outside a git repository isApplied throws; a malformed generatorVersion makes semver throw.
+    // Neither is a broken project, so never an error.
+    results.push({
+      id: ID,
+      level: 'warn',
+      message: `pending migrations cannot be computed (generatorVersion ${projectVersion}): ${err instanceof Error ? err.message : String(err)}`,
+      hint: 'Run doctor inside the project git repository; check generatorVersion in blueprint.json.',
+    });
   }
 
   if (pending.length > 0) {

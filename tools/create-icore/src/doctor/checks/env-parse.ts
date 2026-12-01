@@ -46,12 +46,13 @@ export async function envDirs(projectDir: string): Promise<string[]> {
   return dirs;
 }
 
-/** The .env next to a .env.example, or null when it does not exist. */
+/** The .env next to a .env.example, or null when it does not exist. Other read errors propagate. */
 export async function readEnv(dir: string): Promise<Map<string, string> | null> {
   try {
     return parseEnv(await readFile(join(dir, '.env'), 'utf8'));
-  } catch {
-    return null;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw err;
   }
 }
 

@@ -24,6 +24,9 @@ export function formatReport(
       if (r.hint) lines.push(`      ${r.hint}`);
     }
   }
+  const errors = results.filter((r) => r.level === 'error').length;
+  const warnings = results.filter((r) => r.level === 'warn').length;
+  lines.push('', `${errors} errors, ${warnings} warnings`);
   return lines;
 }
 

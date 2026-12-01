@@ -1,7 +1,21 @@
 import { readFile } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { envDirs, isPlaceholder, parseEnv, readEnv } from './env-parse.js';
 import type { Check, CheckResult } from '../types.js';
+
+/**
+ * Microservices that load their own `.env` and then fall back to the root `.env`, so a missing
+ * service `.env` is expected (the scaffold writes none). `jobs`:
+ * apps/microservices/jobs/src/app/app.module.ts:10-13 (`envFilePath: [jobs/.env, root .env]`).
+ */
+const ROOT_ENV_FALLBACK_SERVICES: readonly string[] = ['jobs'];
+
+function readsRootEnv(projectDir: string, dir: string): boolean {
+  return (
+    relative(projectDir, dirname(dir)) === join('apps', 'microservices') &&
+    ROOT_ENV_FALLBACK_SERVICES.includes(basename(dir))
+  );
+}
 
 export const checkEnvFiles: Check = async (ctx) => {
   const results: CheckResult[] = [];
@@ -9,6 +23,14 @@ export const checkEnvFiles: Check = async (ctx) => {
     const rel = relative(ctx.projectDir, dir) || '.';
     const label = rel === '.' ? '.env' : `${rel}/.env`;
     const env = await readEnv(dir);
+    if (env === null && readsRootEnv(ctx.projectDir, dir)) {
+      results.push({
+        id: 'env',
+        level: 'ok',
+        message: `${rel} has no .env of its own and reads the root .env`,
+      });
+      continue;
+    }
     if (env === null) {
       results.push({
         id: 'env',

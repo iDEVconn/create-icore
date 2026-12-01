@@ -15,7 +15,14 @@ describe('formatReport', () => {
       'WARN  b: hmm',
       '      do x',
       'OK    a: fine',
+      '',
+      '1 errors, 1 warnings',
     ]);
+  });
+
+  it('ends with the error and warning counts', () => {
+    const lines = formatReport([ok, warn, warn], false);
+    expect(lines.at(-1)).toBe('0 errors, 2 warnings');
   });
 });
 

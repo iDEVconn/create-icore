@@ -41,16 +41,16 @@ describe('checkEnvFiles', () => {
   });
   it('gives one warn per file naming every bad present key, never optional ones', async () => {
     const dir = await project();
-    await writeFile(join(dir, 'apps/api/.env.example'), EXAMPLE + 'B=<b>\n');
+    await writeFile(join(dir, 'apps/api/.env.example'), EXAMPLE + 'EMPTY_BETA_KEY=<b>\n');
     await writeFile(
       join(dir, 'apps/api/.env'),
-      'SUPABASE_URL=https://<your-project-ref>.supabase.co\nOPT=\nB=\n',
+      'SUPABASE_URL=https://<your-project-ref>.supabase.co\nOPT=\nEMPTY_BETA_KEY=\n',
     );
     const r = await checkEnvFiles({ projectDir: dir, blueprint }, fakeDeps());
     expect(r).toHaveLength(1);
     expect(r[0]?.level).toBe('warn');
     expect(r[0]?.message).toContain('SUPABASE_URL');
-    expect(r[0]?.message).toContain('B');
+    expect(r[0]?.message).toContain('EMPTY_BETA_KEY');
     expect(r[0]?.message).not.toContain('OPT');
     expect(r[0]?.message).toContain('2');
   });
@@ -80,6 +80,45 @@ describe('checkEnvFiles', () => {
     const r = await checkEnvFiles({ projectDir: dir, blueprint }, fakeDeps());
     expect(r.every((x) => x.level === 'ok')).toBe(true);
     expect(r.length).toBeGreaterThan(0);
+  });
+  it('a jobs service without its own .env reads the root .env: ok note, no error', async () => {
+    const dir = await project();
+    await writeFile(join(dir, '.env.example'), 'A=real\n');
+    await writeFile(join(dir, '.env'), 'A=real\n');
+    await mkdir(join(dir, 'apps/microservices/jobs'), { recursive: true });
+    await writeFile(join(dir, 'apps/microservices/jobs/.env.example'), EXAMPLE);
+    const r = await checkEnvFiles({ projectDir: dir, blueprint }, fakeDeps());
+    expect(r.some((x) => x.level === 'error')).toBe(false);
+    const note = r.find((x) => x.message.includes('apps/microservices/jobs'));
+    expect(note?.level).toBe('ok');
+    expect(note?.message).toContain('has no .env of its own and reads the root .env');
+  });
+  it('a jobs service with its own .env is checked as usual', async () => {
+    const dir = await project();
+    await mkdir(join(dir, 'apps/microservices/jobs'), { recursive: true });
+    await writeFile(join(dir, 'apps/microservices/jobs/.env.example'), EXAMPLE);
+    await writeFile(
+      join(dir, 'apps/microservices/jobs/.env'),
+      'SUPABASE_URL=https://<your-project-ref>.supabase.co\n',
+    );
+    const r = await checkEnvFiles({ projectDir: dir, blueprint }, fakeDeps());
+    expect(r).toHaveLength(1);
+    expect(r[0]?.level).toBe('warn');
+  });
+  it('the same shape for auth is still an error', async () => {
+    const dir = await project();
+    await writeFile(join(dir, '.env.example'), 'A=real\n');
+    await writeFile(join(dir, '.env'), 'A=real\n');
+    await mkdir(join(dir, 'apps/microservices/auth'), { recursive: true });
+    await writeFile(join(dir, 'apps/microservices/auth/.env.example'), EXAMPLE);
+    const r = await checkEnvFiles({ projectDir: dir, blueprint }, fakeDeps());
+    const e = r.find((x) => x.message.includes('apps/microservices/auth'));
+    expect(e?.level).toBe('error');
+  });
+  it('readEnv rethrows errors other than a missing file', async () => {
+    const dir = await project();
+    await mkdir(join(dir, 'apps/api/.env'));
+    await expect(readEnv(join(dir, 'apps/api'))).rejects.toThrow();
   });
   it('envDirs and readEnv work without apps/microservices', async () => {
     const dir = await project();

@@ -35,6 +35,7 @@ async function projectPorts(projectDir: string): Promise<Map<number, string>> {
 
 export const checkPorts: Check = async (ctx, deps) => {
   const ports = await projectPorts(ctx.projectDir);
+  if (ports.size === 0) return []; // nothing to check: skip rather than claim the ports are free
   const results: CheckResult[] = [];
   for (const [port, key] of ports) {
     if (await deps.tcpOpen('127.0.0.1', port, 1000)) {
