@@ -21,7 +21,7 @@ describe('detectInstalledAgents', () => {
   it('accepts copilot when the version output has the prefix', async () => {
     const found = await detectInstalledAgents(fakeDeps('GitHub Copilot CLI 1.0.6'));
     expect(found.map((a) => a.def.id)).toEqual(['claude-code', 'copilot']);
-    expect(found[1].path).toBe('/bin/copilot');
+    expect(found[1]?.path).toBe('/bin/copilot');
   });
 
   it('only asks for the version of definitions with a prefix', async () => {
@@ -55,6 +55,21 @@ describe('createDetectDeps', () => {
     expect(await deps.which('claude')).toBe(join(dir, 'claude'));
     expect(await deps.which('codex')).toBeNull();
     expect(await deps.which('missing')).toBeNull();
+  });
+
+  it('on win32 tries each PATHEXT extension, reading a `Path`-cased variable', async () => {
+    await writeFile(join(dir, 'claude.exe'), 'MZ');
+    await chmod(join(dir, 'claude.exe'), 0o644); // Windows has no execute bit
+    const deps = createDetectDeps({ Path: dir, PATHEXT: '.COM;.EXE;.CMD' }, 'win32');
+    expect(await deps.which('claude')).toBe(join(dir, 'claude.exe'));
+    expect(await deps.which('codex')).toBeNull();
+  });
+
+  it('on linux does not try PATHEXT', async () => {
+    await writeFile(join(dir, 'claude.exe'), 'x');
+    await chmod(join(dir, 'claude.exe'), 0o755);
+    const deps = createDetectDeps({ PATH: dir, PATHEXT: '.EXE' }, 'linux');
+    expect(await deps.which('claude')).toBeNull();
   });
 
   it('versionOutput returns stdout, or empty string on error', async () => {

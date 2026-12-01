@@ -27,10 +27,10 @@ export function classifyPlan(plan: RegistryEntry[], applied: ReadonlySet<string>
 }
 
 const LABEL: Record<DryRunStatus, string> = {
-  applied: 'applied',
-  'would-run': 'would run',
-  'would-pause': 'would pause',
-  'after-pause': 'after the pause',
+  applied: 'already applied',
+  'would-run': 'would run codemod',
+  'would-pause': 'would pause for an AI prompt',
+  'after-pause': 'after the pause: runs once the prompt step is done',
 };
 
 export function formatDryRun(
@@ -42,10 +42,15 @@ export function formatDryRun(
     `Dry run: ${opts.currentVersion} -> ${opts.targetVersion} (nothing will be written)`,
   ];
   for (const { entry, status } of rows) {
-    const agent = status === 'would-pause' && opts.agent ? ` [agent: ${opts.agent}]` : '';
+    const label =
+      status === 'would-pause' && opts.agent ? `would hand to ${opts.agent}` : LABEL[status];
     lines.push(
-      `  ${LABEL[status]}: ${entry.id} (${entry.version}, ${entry.kind}) ${entry.affectedGlobs.join(', ')}${agent}`,
+      `  ${label}: ${entry.id} (${entry.version}, ${entry.kind}) ${entry.affectedGlobs.join(', ')}`,
     );
   }
+  const applied = rows.filter((r) => r.status === 'applied').length;
+  lines.push(
+    `Target ${opts.targetVersion}: ${rows.length - applied} pending, ${applied} already applied.`,
+  );
   return lines;
 }

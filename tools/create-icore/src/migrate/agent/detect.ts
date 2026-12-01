@@ -44,13 +44,39 @@ async function isExecutableFile(path: string): Promise<boolean> {
   }
 }
 
-export function createDetectDeps(env: NodeJS.ProcessEnv = process.env): DetectDeps {
+async function isFile(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+export function createDetectDeps(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): DetectDeps {
+  const win = platform === 'win32';
   return {
     async which(binary) {
-      const dirs = (env['PATH'] ?? '').split(delimiter).filter((d) => d.length > 0);
+      const pathVar = env['PATH'] ?? env['Path'] ?? '';
+      const dirs = pathVar.split(win ? ';' : delimiter).filter((d) => d.length > 0);
+      // Windows has no execute bit: a file named <binary><ext> for a PATHEXT ext is runnable.
+      const exts = win
+        ? (env['PATHEXT'] ?? '.COM;.EXE;.BAT;.CMD').split(';').filter((e) => e.length > 0)
+        : [];
       for (const dir of dirs) {
-        const candidate = join(dir, binary);
-        if (await isExecutableFile(candidate)) return candidate;
+        if (!win) {
+          const candidate = join(dir, binary);
+          if (await isExecutableFile(candidate)) return candidate;
+          continue;
+        }
+        for (const ext of exts) {
+          for (const e of new Set([ext, ext.toLowerCase()])) {
+            const candidate = join(dir, binary + e);
+            if (await isFile(candidate)) return candidate;
+          }
+        }
       }
       return null;
     },

@@ -1,5 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createAiPromptHandler, type HandoffDeps } from '../handoff.js';
+import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { createAiPromptHandler, createHandoffDeps, type HandoffDeps } from '../handoff.js';
 import { buildAgentPrompt } from '../prompt.js';
 import type { AgentSelection } from '../select.js';
 import type { InstalledAgent } from '../detect.js';
@@ -24,10 +29,12 @@ function setup(
   const deps: HandoffDeps = {
     invoke: vi.fn(async () => ({ exitCode: 0 })),
     headSha: vi.fn(async () => 'abc'),
+    branch: vi.fn(async () => 'refs/heads/main'),
     isTreeClean: vi.fn(async () => false),
     statusShort: vi.fn(async () => ' M a.ts'),
     diffStat: vi.fn(async () => 'a.ts | 1 +'),
     confirm: vi.fn(async () => true),
+    stageAll: vi.fn(async () => undefined),
     commit: vi.fn(async () => undefined),
     log: vi.fn(),
     ...over,
@@ -129,5 +136,134 @@ describe('createAiPromptHandler', () => {
     expect(await handler(entry('x'))).toBe('paused');
     expect(deps.statusShort).toHaveBeenCalled();
     expect(vi.mocked(deps.log).mock.calls.join(' ')).toContain(' M a.ts');
+  });
+
+  const logged = (deps: HandoffDeps): string =>
+    vi
+      .mocked(deps.log)
+      .mock.calls.map((c) => c[0])
+      .join('\n');
+
+  it.each<[string, Partial<HandoffDeps>]>([
+    ['own commit', { headSha: vi.fn().mockResolvedValueOnce('a').mockResolvedValue('b') }],
+    [
+      'branch switch',
+      {
+        branch: vi.fn().mockResolvedValueOnce('refs/heads/main').mockResolvedValue('refs/heads/x'),
+      },
+    ],
+    ['non-zero exit, dirty tree', { invoke: vi.fn(async () => ({ exitCode: 1 })) }],
+    [
+      'non-zero exit, clean tree',
+      { invoke: vi.fn(async () => ({ exitCode: 1 })), isTreeClean: vi.fn(async () => true) },
+    ],
+    ['changed nothing', { isTreeClean: vi.fn(async () => true) }],
+    ['declined', { confirm: vi.fn(async () => false) }],
+    [
+      'commit failed',
+      {
+        commit: vi.fn(async () => {
+          throw new Error('hook failed');
+        }),
+      },
+    ],
+    [
+      'add failed',
+      {
+        stageAll: vi.fn(async () => {
+          throw new Error('index.lock exists');
+        }),
+      },
+    ],
+  ])('the %s pause path names the exact commit subject and the re-run', async (_name, over) => {
+    const { handler, deps } = setup(over);
+    expect(await handler(entry('x'))).toBe('paused');
+    const out = logged(deps);
+    expect(out).toContain('migrate: x');
+    expect(out).toMatch(/re-run/i);
+  });
+
+  it('a kept agent commit is told to amend or add an empty marker commit', async () => {
+    const { handler, deps } = setup({
+      headSha: vi.fn().mockResolvedValueOnce('a').mockResolvedValue('b'),
+    });
+    await handler(entry('x'));
+    const out = logged(deps);
+    expect(out).toContain('git commit --amend -m "migrate: x"');
+    expect(out).toContain('git commit --allow-empty -m "migrate: x"');
+  });
+
+  it('pauses without commit when the agent switched branch at the same SHA', async () => {
+    const { handler, deps } = setup({
+      branch: vi.fn().mockResolvedValueOnce('refs/heads/main').mockResolvedValue('refs/heads/x'),
+    });
+    expect(await handler(entry('x'))).toBe('paused');
+    expect(deps.confirm).not.toHaveBeenCalled();
+    expect(deps.commit).not.toHaveBeenCalled();
+    expect(logged(deps)).toMatch(/switched branch/i);
+  });
+
+  it('logs before committing that hooks may take a while', async () => {
+    const order: string[] = [];
+    const { handler } = setup({
+      log: vi.fn((l: string) => void order.push(`log:${l}`)),
+      commit: vi.fn(async () => void order.push('commit')),
+    });
+    await handler(entry('x'));
+    const i = order.findIndex((o) => o.includes('Committing as `migrate: x`'));
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(order[i]).toContain('hooks may take a while');
+    expect(i).toBeLessThan(order.indexOf('commit'));
+  });
+
+  it('says the changes stay in the working tree (not STAGED) when git add fails', async () => {
+    const { handler, deps } = setup({
+      stageAll: vi.fn(async () => {
+        throw new Error('index.lock exists');
+      }),
+    });
+    expect(await handler(entry('x'))).toBe('paused');
+    expect(deps.commit).not.toHaveBeenCalled();
+    const out = logged(deps);
+    expect(out).toContain('index.lock exists');
+    expect(out).not.toContain('STAGED');
+    expect(out).toMatch(/working tree/);
+  });
+});
+
+describe('createHandoffDeps (real git)', () => {
+  const exec = promisify(execFile);
+
+  it('statusShort lists every file inside a new untracked directory', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'icore-handoff-'));
+    try {
+      await exec('git', ['init', '-q'], { cwd: dir });
+      await mkdir(join(dir, 'newdir'));
+      await writeFile(join(dir, 'newdir', 'one.ts'), '1');
+      await writeFile(join(dir, 'newdir', 'two.ts'), '2');
+      const out = await createHandoffDeps().statusShort(dir);
+      expect(out).toContain('newdir/one.ts');
+      expect(out).toContain('newdir/two.ts');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('branch is the symbolic ref, or empty when HEAD is detached', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'icore-handoff-'));
+    try {
+      await exec('git', ['init', '-q', '-b', 'main'], { cwd: dir });
+      await exec(
+        'git',
+        ['-c', 'user.email=t@e.x', '-c', 'user.name=T', 'commit', '-q', '--allow-empty', '-m', 'i'],
+        { cwd: dir },
+      );
+      const deps = createHandoffDeps();
+      expect(await deps.branch(dir)).toBe('refs/heads/main');
+      await exec('git', ['checkout', '-q', '--detach'], { cwd: dir });
+      expect(await deps.branch(dir)).toBe('');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -6,6 +6,8 @@ export interface MigrateFlags {
   agent?: AgentId | false;
 }
 
+const ACCEPTED = '--to=<version|latest>, --dry-run, --agent=<id|false>, --continue';
+
 export function parseMigrateFlags(argv: string[]): MigrateFlags {
   const flags: MigrateFlags = { dryRun: false };
   for (const arg of argv) {
@@ -20,11 +22,15 @@ export function parseMigrateFlags(argv: string[]): MigrateFlags {
           `--agent expects one of: ${AGENT_IDS.join(', ')} (or --agent=false to disable)`,
         );
       }
+    } else if (arg === '--continue') {
+      // --continue is a documented no-op: re-running this command always
+      // resumes correctly on its own (progress is derived from git history,
+      // never stored) — kept as a recognized flag purely for expectation
+      // parity with `nx migrate`'s own --continue.
+    } else {
+      // A mistyped --dry-run must never fall through to a real run.
+      throw new Error(`Unknown migrate argument "${arg}". Accepted flags: ${ACCEPTED}.`);
     }
-    // --continue is a documented no-op: re-running this command always
-    // resumes correctly on its own (progress is derived from git history,
-    // never stored) — kept as a recognized flag purely for expectation
-    // parity with `nx migrate`'s own --continue.
   }
   return flags;
 }

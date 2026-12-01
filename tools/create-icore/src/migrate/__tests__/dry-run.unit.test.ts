@@ -51,13 +51,30 @@ describe('formatDryRun', () => {
     for (const s of ['b', '0.4.0', 'ai-prompt', 'b/**', 'c', '0.5.0', 'codemod', 'c/**']) {
       expect(out).toContain(s);
     }
-    expect(out).toContain('after the pause');
+    expect(out).toContain('after the pause: runs once the prompt step is done');
+    expect(out).toContain('would pause for an AI prompt');
+  });
+
+  it('uses the spec labels for applied and codemod rows', () => {
+    const rows = classifyPlan([entry('a', 'codemod'), entry('c', 'codemod')], new Set(['a']));
+    const out = formatDryRun(rows, opts).join('\n');
+    expect(out).toContain('already applied');
+    expect(out).toContain('would run codemod');
+  });
+
+  it('ends with the target version and the pending / applied counts', () => {
+    const rows = classifyPlan(
+      [entry('a', 'codemod'), entry('b', 'ai-prompt'), entry('c', 'codemod')],
+      new Set(['a']),
+    );
+    const lines = formatDryRun(rows, opts);
+    expect(lines.at(-1)).toBe('Target 0.5.0: 2 pending, 1 already applied.');
   });
 
   it('shows the agent on the would-pause row', () => {
     const rows = classifyPlan([entry('b', 'ai-prompt')], new Set());
     expect(formatDryRun(rows, { ...opts, agent: 'claude-code' }).join('\n')).toContain(
-      'claude-code',
+      'would hand to claude-code',
     );
     expect(formatDryRun(rows, opts).join('\n')).not.toContain('claude-code');
   });

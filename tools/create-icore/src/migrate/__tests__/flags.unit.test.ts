@@ -28,4 +28,19 @@ describe('parseMigrateFlags', () => {
   it('accepts and ignores --continue', () => {
     expect(parseMigrateFlags(['--continue'])).toEqual({ dryRun: false });
   });
+  it.each(['--dryrun', '--dry-run=true', '--dry-run=', '--dry', '-n', '--to', '--force', 'latest'])(
+    'rejects the unrecognised argument %s, listing the accepted flags',
+    (arg) => {
+      expect(() => parseMigrateFlags([arg])).toThrow(
+        /--to=<version\|latest>.*--dry-run.*--agent=<id\|false>.*--continue/s,
+      );
+    },
+  );
+  it('still parses every accepted flag together', () => {
+    expect(parseMigrateFlags(['--to=0.5.0', '--dry-run', '--agent=false', '--continue'])).toEqual({
+      to: '0.5.0',
+      dryRun: true,
+      agent: false,
+    });
+  });
 });
