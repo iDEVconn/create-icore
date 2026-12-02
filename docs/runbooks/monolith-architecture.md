@@ -48,8 +48,9 @@ is intended to need no env edit (not boot-verified, see below).
 
 ## Env model
 
-One file, `apps/monolith/.env` (and its `.env.example`), generated from the union of the hosted
-services' `.env.example` files with shared keys once. It is loaded first and never overrides a
+One file, `apps/monolith/.env` (and its `.env.example`), generated from the gateway's generated
+`apps/api/.env` plus each hosted service's generated `apps/microservices/<name>/.env` (minus the
+hosted services' transport keys), with shared keys once. It is loaded first and never overrides a
 variable that is already set. Each hosted module's own `ConfigModule` still reads its own
 `apps/microservices/<name>/.env` afterwards, and the first value for a key wins.
 
@@ -99,14 +100,16 @@ and stop forcing `local` for that prefix).
 ### Docker Compose (untested)
 
 The generated compose has the service `monolith` (no profile, plus Redis/Postgres as the project
-needs them); `payment`, `jobs` and `ai` are defined without a profile too. The separate `gateway`,
-`auth`, `upload` and `notes` services sit behind the profile `services`.
+needs them). The separate `gateway`, `auth` and `upload` services sit behind the profile
+`services`. `notes` has no compose service at all (neither layout runs it as its own container).
+`payment`, `jobs` and `ai` are not hosted by the monolith: they keep their own services, without
+a profile.
 
 Because the monolith forces `local` in code, a separate `auth` container started next to it would
-sit unused. To run the split topology in compose, do NOT start `monolith`: start the profile
-services by name, for example `docker compose --profile services up gateway auth upload notes`
-(add `notes`/`upload` only if the project has them, and `payment`, `jobs`, `ai` and `redis` as
-needed). `docker compose --profile services up` on its own also starts `monolith` (it has no
+sit unused. To run the split topology in compose, do NOT start `monolith`: start the services by
+name, for example `docker compose --profile services up gateway auth upload` (name `upload` only
+if the project has it; also name `payment`, `jobs`, `ai` and `redis` when the project has them,
+since a named `up` starts only the services it lists and their dependencies). `docker compose --profile services up` on its own also starts `monolith` (it has no
 profile), and it collides with `gateway` on port 3001. Neither form was run.
 
 ## Option conflicts

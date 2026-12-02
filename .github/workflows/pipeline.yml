@@ -199,7 +199,7 @@ jobs:
   # notes/upload); the client half of the axis is typechecked by the nightly matrix.
   #
   # Two shards (seven and fourteen combos): the ~35s install + CLI build is paid
-  # twice instead of eighteen times. Each combo scaffolds into its own tmp dir.
+  # twice instead of twenty-one times. Each combo scaffolds into its own tmp dir.
   scaffold-smoke:
     name: Scaffold smoke (shard ${{ matrix.shard.name }})
     needs: [detect-affected]

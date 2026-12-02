@@ -58,7 +58,10 @@ Reading the table:
   (`monolith-supabase`), and a nightly leg (`monolith-supabase-memory-shadcn`: install, build, lint,
   tests, `doctor`, boot of the one `monolith` service and the login probe) exists but has not run yet.
   Once that leg has passed on `main` the value moves to Tier 1; this page is not updated
-  automatically. `Dockerfile.monolith` is never built in CI.
+  automatically. `Dockerfile.monolith` is built by the `docker-build` job of `pipeline.yml`, which
+  runs only on pushes to `main` and PRs into `main`, so its first CI build is the `dev` → `main`
+  promotion; it has not been built locally either. Before promoting, run one
+  `docker build -f Dockerfile.monolith .` on a scaffolded monolith project.
 - The login probe (register, login, session, wrong password) runs on `--session=memory` legs with
   auth. The GraphQL probe runs on `--api=graphql|both` legs.
 
