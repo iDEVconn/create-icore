@@ -12,7 +12,9 @@ import pkg from '@icore/package.json';
  * the file the error tells the operator to fix: the host's own env file.
  */
 export function assertGatewayAuthSecret(envPath = 'apps/api/.env'): void {
-  if (GATEWAY_SERVICES.some((s) => s.name === 'auth')) {
+  // The cast is for scaffolds without services, where the generated list is an empty literal
+  // (`never[]`) and `s.name` would not compile.
+  if ((GATEWAY_SERVICES as readonly { name: string }[]).some((s) => s.name === 'auth')) {
     assertAuthTcpSecret('gateway', envPath);
   }
 }
