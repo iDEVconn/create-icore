@@ -86,6 +86,37 @@ describe('checkRedis', () => {
     expect(r[0]?.hint).toContain('SESSION_REDIS_URL');
   });
 
+  it('probes the jobs default localhost:6379 when bullmq has no JOBS_REDIS_URL', async () => {
+    const dir = await project('SESSION_STORE=memory\n');
+    const tcpOpen = vi.fn(async () => true);
+    const r = await checkRedis(
+      { projectDir: dir, blueprint: bp({ jobs: 'bullmq' }) },
+      fakeDeps({ tcpOpen }),
+    );
+    expect(r).toHaveLength(1);
+    expect(r[0]?.level).toBe('ok');
+    expect(r[0]?.message).toContain('JOBS_REDIS_URL default');
+    expect(tcpOpen).toHaveBeenCalledWith('localhost', 6379, 1000);
+  });
+
+  it('warns on the jobs default when it is unreachable, never the "no usable URL" noise', async () => {
+    const dir = await project('SESSION_STORE=memory\n');
+    const r = await checkRedis(
+      { projectDir: dir, blueprint: bp({ jobs: 'bullmq' }) },
+      fakeDeps({ tcpOpen: async () => false }),
+    );
+    expect(r[0]?.level).toBe('warn');
+    expect(r[0]?.message).not.toContain('no usable');
+  });
+
+  it('does not add the default when JOBS_REDIS_URL is set', async () => {
+    const dir = await project('SESSION_STORE=memory\nJOBS_REDIS_URL=redis://cache:6380\n');
+    const tcpOpen = vi.fn(async () => true);
+    await checkRedis({ projectDir: dir, blueprint: bp({ jobs: 'bullmq' }) }, fakeDeps({ tcpOpen }));
+    expect(tcpOpen).toHaveBeenCalledTimes(1);
+    expect(tcpOpen).toHaveBeenCalledWith('cache', 6380, 1000);
+  });
+
   it('names only the key for an unparsable URL', async () => {
     const dir = await project('SESSION_REDIS_URL=hunter2 pw\n');
     const r = await checkRedis({ projectDir: dir, blueprint: bp() }, fakeDeps());
