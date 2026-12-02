@@ -3,6 +3,7 @@ import { loadBlueprint } from './checks/blueprint.js';
 import { checkNode } from './checks/node.js';
 import { checkEnvFiles } from './checks/env.js';
 import { checkAuthSecret } from './checks/secret.js';
+import { checkMonolithEnv } from './checks/monolith-env.js';
 import { checkPorts } from './checks/ports.js';
 import { checkRedis } from './checks/redis.js';
 import { checkGeneratorVersion } from './checks/generator.js';
@@ -15,6 +16,7 @@ export const DEFAULT_CHECKS: Check[] = [
   checkDependencies,
   checkEnvFiles,
   checkAuthSecret,
+  checkMonolithEnv,
   checkPorts,
   checkRedis,
   checkGeneratorVersion,

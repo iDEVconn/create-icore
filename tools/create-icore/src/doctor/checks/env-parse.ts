@@ -27,9 +27,13 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
-/** Directories (root, apps/api, apps/microservices/*) that hold a .env.example. */
+/** Directories (root, apps/api, apps/monolith, apps/microservices/*) that hold a .env.example. */
 export async function envDirs(projectDir: string): Promise<string[]> {
-  const candidates = [projectDir, join(projectDir, 'apps', 'api')];
+  const candidates = [
+    projectDir,
+    join(projectDir, 'apps', 'api'),
+    join(projectDir, 'apps', 'monolith'),
+  ];
   try {
     const msDir = join(projectDir, 'apps', 'microservices');
     const entries = await readdir(msDir, { withFileTypes: true });

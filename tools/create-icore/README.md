@@ -148,8 +148,9 @@ npx @idevconn/create-icore doctor
 - dependencies (`node_modules` present)
 - the package manager is on `PATH`
 - `.env` files: a missing `.env` is an error, except for a service that reads the root `.env` instead (`apps/microservices/jobs`, which gets no `.env` of its own), reported as `OK`. Keys the scaffold removed for features you did not choose are skipped. Empty or placeholder keys are summarised in one warning per `.env` file (key names only, the first five and then `and N more`), so provider-specific placeholders the scaffold leaves (for example the Firebase ones in a Supabase project's auth `.env`) are still listed
-- `AUTH_TCP_SECRET` is set and matches in the gateway and the auth service
-- the project's ports are free (skipped when the `.env` files name no port)
+- `AUTH_TCP_SECRET` is set and matches in the gateway and the auth service (in a monolith project: set in `apps/monolith/.env`)
+- the project's ports are free (skipped when the `.env` files name no port; a monolith project checks `API_PORT` from `apps/monolith/.env` and not the hosted services' ports)
+- monolith projects only: a key whose value differs between `apps/monolith/.env` and a hosted service's own `.env` (auth, upload, notes) gets a warning naming the key and both files (never the values), because the service reads its own `.env` once split out
 - Redis is reachable (when the project needs it)
 - the generator version: pending migrations, and whether a newer `create-icore` is published
 

@@ -4,16 +4,20 @@ import { readEnv } from './env-parse.js';
 import type { Check, CheckResult } from '../types.js';
 
 const ID = 'ports';
+const HOSTED = ['auth', 'upload', 'notes'];
 const SERVICE_PORT_KEY = /^(AUTH|UPLOAD|NOTES|PAYMENT|AI|JOBS)_PORT$/;
 
 /** Ports this project binds: API_PORT plus the service ports (external services' ports are excluded). */
-async function projectPorts(projectDir: string): Promise<Map<number, string>> {
+async function projectPorts(projectDir: string, monolith: boolean): Promise<Map<number, string>> {
   const ports = new Map<number, string>();
   const add = (key: string, value: string | undefined): void => {
     const n = Number(value);
     if (value && Number.isInteger(n) && n > 0 && n < 65536 && !ports.has(n)) ports.set(n, key);
   };
-  const api = await readEnv(join(projectDir, 'apps', 'api'));
+  // A monolith serves the gateway from apps/monolith (apps/api/.env only as a fallback).
+  const api =
+    (monolith ? await readEnv(join(projectDir, 'apps', 'monolith')) : null) ??
+    (await readEnv(join(projectDir, 'apps', 'api')));
   add('API_PORT', api?.get('API_PORT'));
   let names: string[] = [];
   try {
@@ -28,13 +32,15 @@ async function projectPorts(projectDir: string): Promise<Map<number, string>> {
   for (const name of names) {
     const env = await readEnv(join(projectDir, 'apps', 'microservices', name));
     if (env === null) continue;
+    // The hosted services run in-process in a monolith: nothing listens on their ports.
+    if (monolith && HOSTED.includes(name)) continue;
     for (const [key, value] of env) if (SERVICE_PORT_KEY.test(key)) add(key, value);
   }
   return ports;
 }
 
 export const checkPorts: Check = async (ctx, deps) => {
-  const ports = await projectPorts(ctx.projectDir);
+  const ports = await projectPorts(ctx.projectDir, ctx.blueprint.architecture === 'monolith');
   if (ports.size === 0) return []; // nothing to check: skip rather than claim the ports are free
   const results: CheckResult[] = [];
   for (const [port, key] of ports) {
