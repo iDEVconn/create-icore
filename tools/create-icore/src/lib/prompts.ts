@@ -252,24 +252,27 @@ export async function collectOptions({
   const host: HostKind = hostAnswer === 'cloudflare' ? 'cloudflare' : 'node';
   const cf = host === 'cloudflare';
 
-  // The Worker is already one process, so the question only exists on the Node host.
-  const architecture: ArchitectureKind = cf
-    ? 'microservices'
-    : (flags.architecture ??
-      ((await choose('architecture', {
-        message: 'Process layout',
-        options: [
-          {
-            value: 'microservices' as ArchitectureKind,
-            label: 'Microservices — one process per service (the default)',
-          },
-          {
-            value: 'monolith' as ArchitectureKind,
-            label: 'Monolith — gateway and services in one process, split later if needed',
-          },
-        ],
-        initialValue: 'microservices' as ArchitectureKind,
-      })) as ArchitectureKind));
+  // Never required without a terminal (older scripts keep working): there it silently defaults.
+  // The flag is read on Cloudflare too, so validateOptions can raise the conflict. The question
+  // itself is asked on the Node host only (the Worker is already one process).
+  const architecture: ArchitectureKind =
+    flags.architecture ??
+    (cf || askNobody
+      ? 'microservices'
+      : ((await p.select({
+          message: 'Process layout',
+          options: [
+            {
+              value: 'microservices' as ArchitectureKind,
+              label: 'Microservices — one process per service (the default)',
+            },
+            {
+              value: 'monolith' as ArchitectureKind,
+              label: 'Monolith — gateway and services in one process, split later if needed',
+            },
+          ],
+          initialValue: 'microservices' as ArchitectureKind,
+        })) as ArchitectureKind));
   if (p.isCancel(architecture)) throw new Error('cancelled');
 
   const authProvider =
@@ -543,7 +546,10 @@ export async function collectOptions({
         p.log.warn(conflict);
         continue;
       }
-      const ok = await p.confirm({ message: `${conflict}. Continue?`, initialValue: true });
+      const ok = await p.confirm({
+        message: `${conflict}. Proceed with this outcome?`,
+        initialValue: true,
+      });
       if (p.isCancel(ok) || ok === false) throw new Error('cancelled');
     }
   }

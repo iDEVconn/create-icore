@@ -57,6 +57,25 @@ const FLAGS = [
   '--no-install',
 ];
 
+const CF_FLAGS = [
+  'my-app',
+  '--host=cloudflare',
+  '--auth=supabase',
+  '--db=d1',
+  '--upload=r2',
+  '--payment=none',
+  '--jobs=none',
+  '--ai=none',
+  '--example=notes',
+  '--api=rest',
+  '--ui=shadcn',
+  '--transport=local',
+  '--session=durable-object',
+  '--package-manager=yarn',
+  '--no-git',
+  '--no-install',
+];
+
 beforeEach(() => {
   vi.stubGlobal(
     'fetch',
@@ -168,30 +187,32 @@ describe('collectOptions architecture', () => {
     expect(opts.architecture).toBe('microservices');
   });
 
-  it('asks the question on a Node host only', async () => {
-    vi.mocked(clack.select).mockResolvedValue('microservices');
-    await collectOptions({ argv: ['my-app', '--yes', '--host=node'], cwd: '.' });
+  it('asks the question interactively on a Node host', async () => {
+    vi.mocked(clack.select).mockResolvedValue('monolith');
+    const opts = await collectOptions({
+      argv: FLAGS.filter((a) => !a.startsWith('--architecture')),
+      cwd: '.',
+    });
+    expect(clack.select).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Process layout' }),
+    );
+    expect(opts.architecture).toBe('monolith');
+  });
+
+  it('does not ask on Cloudflare', async () => {
+    const opts = await collectOptions({ argv: CF_FLAGS, cwd: '.' });
     expect(clack.select).not.toHaveBeenCalled();
-    const missing = collectOptions({
-      argv: ['my-app', '--host=node'],
+    expect(opts.architecture).toBe('microservices');
+  });
+
+  it('is not required without a terminal: silently defaults to microservices', async () => {
+    const opts = await collectOptions({
+      argv: FLAGS.filter((a) => !a.startsWith('--architecture')),
       cwd: '.',
       nonInteractive: true,
     });
-    await expect(missing).rejects.toThrow(/--architecture/);
-    const cf = collectOptions({
-      argv: [
-        'my-app',
-        '--host=cloudflare',
-        '--auth=supabase',
-        '--upload=r2',
-        '--ui=shadcn',
-        '--session=durable-object',
-        '--example=notes',
-        '--yes',
-      ],
-      cwd: '.',
-    });
-    await expect(cf).resolves.toMatchObject({ architecture: 'microservices' });
+    expect(opts.architecture).toBe('microservices');
+    expect(clack.select).not.toHaveBeenCalled();
   });
 
   it('non-interactive conflict without --yes fails naming --yes', async () => {
@@ -205,23 +226,24 @@ describe('collectOptions architecture', () => {
     expect(opts.architecture).toBe('monolith');
   });
 
-  it('--yes applies the corrected architecture of an ignoring conflict', async () => {
-    const argv = [
-      ...FLAGS.map((a) => (a === '--host=node' ? '--host=cloudflare' : a)),
-      '--yes',
-    ].filter(
-      (a) =>
-        !a.startsWith('--db=') &&
-        !a.startsWith('--upload=') &&
-        !a.startsWith('--transport') &&
-        !a.startsWith('--session'),
-    );
+  it('cloudflare + monolith raises the conflict and stores microservices', async () => {
+    const argv = [...CF_FLAGS, '--architecture=monolith'];
+    await expect(collectOptions({ argv, cwd: '.', nonInteractive: true })).rejects.toThrow(/--yes/);
     const opts = await collectOptions({
-      argv: [...argv, '--db=d1', '--upload=r2'],
+      argv: [...argv, '--yes'],
       cwd: '.',
       nonInteractive: true,
     });
     expect(opts.architecture).toBe('microservices');
+    expect(clack.log.warn).toHaveBeenCalledWith(expect.stringMatching(/cloudflare/i));
+
+    vi.mocked(clack.confirm).mockResolvedValue(true);
+    await expect(collectOptions({ argv, cwd: '.' })).resolves.toMatchObject({
+      architecture: 'microservices',
+    });
+    expect(clack.confirm).toHaveBeenCalledTimes(1);
+    vi.mocked(clack.confirm).mockResolvedValue(false);
+    await expect(collectOptions({ argv, cwd: '.' })).rejects.toThrow(/cancel/i);
   });
 
   it('interactive: confirming continues, declining stops', async () => {
