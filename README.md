@@ -6,6 +6,8 @@ iCore is the monorepo that powers [`@idevconn/create-icore`](https://www.npmjs.c
 
 ## Quick start (consumers)
 
+New here? [`docs/QUICKSTART.md`](./docs/QUICKSTART.md) gets a running app in five minutes with no external account (`--local`). The rest of this section is the full reference.
+
 Pick whichever package manager you already have. All three resolve to the same `@idevconn/create-icore` binary.
 
 ```bash
