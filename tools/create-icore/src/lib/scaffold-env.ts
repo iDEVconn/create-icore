@@ -1,6 +1,6 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { CreateIcoreOptions } from './options.js';
+import { architectureOf, hostOf, type CreateIcoreOptions } from './options.js';
 
 // Injected at build time by tsup (see tsup.config.ts define block).
 declare const ICORE_OWN_VERSION: string;
@@ -228,8 +228,30 @@ export async function rewriteRootPackageJson(
     const scripts = (pkg as { scripts?: Record<string, string> }).scripts;
     if (scripts) delete scripts['remove-notes'];
   }
+  const scripts = (pkg as { scripts?: Record<string, string> }).scripts;
+  if (scripts?.['dev'] && isMonolith(opts)) {
+    // `dev` runs one process for the gateway + hosted services, plus the client and the services
+    // that stay separate; the classic one-process-per-service command stays as `dev:services`.
+    const serveAll = scripts['dev'];
+    scripts['dev'] = `${serveAll} -p ${monolithDevProjects(opts).join(',')}`;
+    scripts['dev:services'] = `${serveAll} --exclude=monolith`;
+  }
 
   await writeFile(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
+}
+
+function isMonolith(opts: CreateIcoreOptions): boolean {
+  return architectureOf(opts) === 'monolith' && hostOf(opts) !== 'cloudflare';
+}
+
+/** Nx projects `dev` serves in a monolith project: the host, the client, the separate services. */
+function monolithDevProjects(opts: CreateIcoreOptions): string[] {
+  const projects = ['monolith'];
+  if (opts.ui !== 'none') projects.push('client');
+  if (opts.payment !== 'none') projects.push('payment');
+  if (opts.jobs !== 'none') projects.push('jobs');
+  if (opts.ai !== 'none') projects.push('ai-orchestrator');
+  return projects;
 }
 
 export async function writeAuthEnv(targetDir: string, opts: CreateIcoreOptions): Promise<void> {
@@ -394,6 +416,80 @@ export async function writeAiEnv(targetDir: string, opts: CreateIcoreOptions): P
   } catch {
     // ai-orchestrator MS not present in template — older snapshots predate this feature
   }
+}
+
+const MONOLITH_ENV_HEADER = `# One env file for the monolith process: the gateway and the hosted services (HOSTED).
+# Their transport is always \`local\` (set in code, never here), so this file has no transport
+# variables for them. Assembled from the gateway's and the hosted services' own .env files, each
+# key once (the first file that has it wins). Those files stay as they are for a split
+# (\`dev:services\`). Variables already set in the environment win over this file.
+`;
+
+/**
+ * `apps/monolith/.env` and `.env.example` for `--architecture=monolith`: the union of the
+ * gateway's and each hosted service's `.env` exactly as their writers above produced them (so no
+ * key list is repeated here), minus the hosted services' transport variables (`local` is set in
+ * code), each key once. Services that stay separate (payment, ai) keep their transport keys,
+ * which the gateway `.env` only still has when the feature exists. Run after
+ * `cleanupUnusedFeatures`, which strips the gateway `.env` per feature.
+ */
+export async function writeMonolithEnv(targetDir: string, opts: CreateIcoreOptions): Promise<void> {
+  if (!isMonolith(opts)) return;
+  const hosted = [
+    { prefix: 'AUTH', name: 'auth', on: opts.authProvider !== 'none' },
+    { prefix: 'UPLOAD', name: 'upload', on: opts.upload !== 'none' },
+    { prefix: 'NOTES', name: 'notes', on: opts.example !== 'none' },
+  ].filter((s) => s.on);
+  const tokens = Object.values(TRANSPORT_ENV_TOKEN).join('|');
+  const hostedTransport = new RegExp(
+    `^(# )?(${hosted.map((s) => s.prefix).join('|')})_(TRANSPORT|HOST|PORT|(${tokens})_[A-Z0-9_]*)=`,
+  );
+  const transportComment = new RegExp(
+    `^# (${hosted.map((s) => s.name).join('|')}) MS transport — |^# Transport \\(gateway ↔ this MS\\)`,
+    'i',
+  );
+
+  const sources = [
+    { label: 'Gateway (apps/api/.env)', file: 'apps/api/.env' },
+    ...hosted.map((s) => ({
+      label: `${s.name} service (apps/microservices/${s.name}/.env)`,
+      file: `apps/microservices/${s.name}/.env`,
+    })),
+  ];
+  const seen = new Set<string>();
+  const sections: string[] = [];
+  for (const { label, file } of sources) {
+    let text = await readFile(join(targetDir, file), 'utf8');
+    if (file === 'apps/api/.env' && opts.authProvider !== 'none' && opts.session !== 'memory') {
+      // The gateway leaves SESSION_STORE unset for Redis (the default); name it here so the one
+      // file shows the choice.
+      text = text.replace(/^SESSION_REDIS_URL=/m, 'SESSION_STORE=redis\nSESSION_REDIS_URL=');
+    }
+    // The notes template keeps a placeholder DB_PROVIDER; the project's choice is in the root .env.
+    text = text.replace(/^DB_PROVIDER=.*$/m, `DB_PROVIDER=${opts.dbProvider}`);
+    // Per paragraph (blank-line separated), so a comment goes with the keys it describes: a
+    // paragraph whose every (commented) key is dropped is dropped whole.
+    const isKeyLine = (line: string) => /^(# )?[A-Z][A-Z0-9_]*=/.test(line);
+    const paragraphs = text.split(/\n\s*\n/).flatMap((paragraph) => {
+      const lines = paragraph.split('\n');
+      const kept = lines.filter((line) => {
+        if (hostedTransport.test(line) || transportComment.test(line)) return false;
+        const key = /^([A-Z][A-Z0-9_]*)=/.exec(line)?.[1];
+        if (!key) return true;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      const emptied = lines.some(isKeyLine) && !kept.some(isKeyLine);
+      return emptied || kept.join('').trim() === '' ? [] : [kept.join('\n')];
+    });
+    const body = paragraphs.join('\n\n').trim();
+    if (body) sections.push(`# --- ${label} ---\n${body}\n`);
+  }
+  const header = MONOLITH_ENV_HEADER.replace('HOSTED', hosted.map((s) => s.name).join(', '));
+  const env = [header, ...sections].join('\n');
+  await writeFile(join(targetDir, 'apps/monolith/.env.example'), env);
+  await writeFile(join(targetDir, 'apps/monolith/.env'), env);
 }
 
 // Default TCP ports of the gateway-proxied MSs that ship in docker-compose.yml

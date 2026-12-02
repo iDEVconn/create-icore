@@ -14,6 +14,7 @@ import {
   writeClientEnv,
   writePaymentEnv,
   writeAiEnv,
+  writeMonolithEnv,
   rewriteComposeTransport,
   rewriteComposeSession,
 } from './scaffold-env.js';
@@ -356,6 +357,8 @@ export async function scaffold(
   // survived the cleanup above. No-op for the Node host.
   await writeHostWiring(opts.targetDir, opts);
   await writeMonolithWiring(opts.targetDir, opts);
+  // After cleanupUnusedFeatures stripped the gateway .env of removed services.
+  await writeMonolithEnv(opts.targetDir, opts);
 
   await writeBlueprintJson(opts.targetDir, opts);
   await writeServiceBlueprints(opts.targetDir, opts);

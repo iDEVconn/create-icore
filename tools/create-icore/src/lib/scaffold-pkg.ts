@@ -1,6 +1,6 @@
 import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { pmRun } from './options.js';
+import { architectureOf, hostOf, pmRun } from './options.js';
 import { authEmailNotice } from './auth-email-notice.js';
 import type { CreateIcoreOptions } from './options.js';
 
@@ -148,6 +148,21 @@ export async function writeAiFiles(targetDir: string, opts: CreateIcoreOptions):
   const nx = pm === 'npm' ? 'npx nx' : `${pm} nx`;
   const devCmd = pmRun(pm, 'dev');
 
+  // Monolith: auth, upload and notes run inside apps/monolith; payment, jobs and ai-orchestrator
+  // stay separate processes. Default projects keep their text byte-identical.
+  const mono = architectureOf(opts) === 'monolith' && hostOf(opts) !== 'cloudflare';
+  const hosted: string[] = [];
+  if (opts.authProvider !== 'none') hosted.push('auth');
+  if (opts.upload !== 'none') hosted.push('upload');
+  if (opts.example !== 'none') hosted.push('notes');
+  const hostedList = hosted.join(', ');
+  const separate: string[] = [];
+  if (opts.payment !== 'none') separate.push('payment');
+  if (opts.jobs !== 'none') separate.push('jobs');
+  if (opts.ai !== 'none') separate.push('ai-orchestrator');
+  const splitCmd = pmRun(pm, 'dev:services');
+  const gatewayEnvFile = mono ? 'apps/monolith/.env' : 'apps/api/.env';
+
   const activeMSes: string[] = [];
   if (opts.authProvider !== 'none') activeMSes.push('auth (port 4001)');
   if (opts.upload !== 'none') activeMSes.push(`upload (port 4002)`);
@@ -185,8 +200,11 @@ export async function writeAiFiles(targetDir: string, opts: CreateIcoreOptions):
     opts.authProvider === 'none'
       ? ''
       : opts.session === 'memory'
-        ? '## Session store\n\nSessions are stored in the gateway process (`SESSION_STORE=memory` in `apps/api/.env`): a restart logs everyone out and only ONE gateway instance may run. Switch to `SESSION_STORE=redis` plus `SESSION_REDIS_URL` when you need either.\n\n'
-        : '## Session store\n\nSessions are stored in Redis (`SESSION_REDIS_URL` in `apps/api/.env`), so they survive restarts and several gateway instances can share them.\n\n';
+        ? `## Session store\n\nSessions are stored in the gateway process (\`SESSION_STORE=memory\` in \`${gatewayEnvFile}\`): a restart logs everyone out and only ONE gateway instance may run. Switch to \`SESSION_STORE=redis\` plus \`SESSION_REDIS_URL\` when you need either.\n\n`
+        : `## Session store\n\nSessions are stored in Redis (\`SESSION_REDIS_URL\` in \`${gatewayEnvFile}\`), so they survive restarts and several gateway instances can share them.\n\n`;
+  const monolithNote = mono
+    ? `## One process (monolith)\n\n\`${devCmd}\` runs one process for the backend: \`apps/monolith\` hosts the gateway and the ${hostedList} service${hosted.length > 1 ? 's' : ''} in-process, on one port (3001), configured by one file, \`apps/monolith/.env\`.${separate.length > 0 ? ` ${separate.join(', ')} still run${separate.length > 1 ? '' : 's'} as separate process${separate.length > 1 ? 'es' : ''} next to it.` : ''}\n\nTo split, run \`${splitCmd}\` instead: it starts \`apps/api\` and every microservice as its own process, each with its own \`.env\` and the transport set there. No code changes are needed.\n\n`
+    : '';
   const readme = `# ${opts.projectName}
 
 > Scaffolded with [iCore](https://github.com/iDEVconn/create-icore) — Nx + NestJS ${hasClient ? '+ React full-stack' : 'API-only'} template.
@@ -206,13 +224,13 @@ ${hasClient ? `| UI | ${uiLabel} + TanStack Router + Query |\n| i18n | i18next (
 
 \`\`\`bash
 # 1. Fill in provider credentials
-${opts.authProvider !== 'none' ? '#    apps/microservices/auth/.env\n' : ''}${opts.upload !== 'none' ? '#    apps/microservices/upload/.env\n' : ''}${hasClient ? '#    apps/client/.env               (VITE_API_URL — already defaults to /api)\n' : ''}
-# 2. Start everything
+${mono ? '#    apps/monolith/.env             (one file for the gateway and the hosted services)\n' : `${opts.authProvider !== 'none' ? '#    apps/microservices/auth/.env\n' : ''}${opts.upload !== 'none' ? '#    apps/microservices/upload/.env\n' : ''}`}${hasClient ? '#    apps/client/.env               (VITE_API_URL — already defaults to /api)\n' : ''}
+# 2. Start everything${mono ? ` (one process: gateway + ${hostedList})` : ''}
 ${devCmd}
 ${hasClient ? '# → http://localhost:4200        client\n' : ''}# → http://localhost:3001/api/docs  Swagger
 \`\`\`
 
-${emailSetup}${sessionNote}## Commands
+${emailSetup}${sessionNote}${monolithNote}## Commands
 
 \`\`\`bash
 ${nx} run <project>:serve   # start a single service
@@ -236,6 +254,9 @@ Apache-2.0
   await writeFile(join(targetDir, 'README.md'), readme);
 
   // ── AGENTS.md ──────────────────────────────────────────────────────────────
+  const envRows = mono
+    ? `| \`apps/monolith/.env\` | ${hosted.includes('auth') ? `\`AUTH_PROVIDER=${opts.authProvider}\`, ` : ''}${hosted.includes('upload') ? `\`STORAGE_PROVIDER=${opts.upload}\`, ` : ''}${hosted.includes('notes') ? `\`DB_PROVIDER=${opts.dbProvider}\`, ` : ''}provider creds, \`AUTH_TCP_SECRET\` (required in production) |\n`
+    : `${opts.authProvider !== 'none' ? `| \`apps/microservices/auth/.env\` | \`AUTH_PROVIDER=${opts.authProvider}\`, ${opts.authProvider === 'supabase' ? '`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`' : '`FB_ADMIN_*`, `FIREBASE_WEB_API_KEY`'} |\n` : ''}${opts.upload !== 'none' ? `| \`apps/microservices/upload/.env\` | \`STORAGE_PROVIDER=${opts.upload}\`, provider creds |\n` : ''}${opts.example !== 'none' ? `| \`apps/microservices/notes/.env\` | \`DB_PROVIDER=${opts.dbProvider}\`, DB creds |\n` : ''}`;
   const agents = `# ${opts.projectName} — Agent Instructions
 
 ## Stack snapshot
@@ -264,9 +285,18 @@ Apache-2.0
 
 \`\`\`
 apps/
-├── api/               NestJS gateway — all client traffic enters here (:3001)
+${mono ? `├── monolith/          one process: the gateway + ${hostedList} in-process (:3001)\n` : ''}├── api/               NestJS gateway — all client traffic enters here${mono ? ' (hosted by monolith/)' : ' (:3001)'}
 ├── microservices/
-${activeMSes.map((s) => `│   ├── ${s.split(' ')[0]}/`).join('\n')}
+${activeMSes
+  .map((s) => s.split(' ')[0])
+  .map((name) =>
+    !mono
+      ? `│   ├── ${name}/`
+      : hosted.includes(name)
+        ? `│   ├── ${name}/  hosted in monolith/ (own process only after a split)`
+        : `│   ├── ${name}/  separate process`,
+  )
+  .join('\n')}
 ${hasClient ? `└── client/            Vite + React 19 + ${opts.ui} (:4200)` : ''}
 libs/
 ├── shared/            contracts, CASL, transport helpers, env banner utils
@@ -283,16 +313,29 @@ ${opts.upload !== 'none' ? `├── upload-client/     gateway → upload MS\n
 **Transport** — \`buildTransport(prefix)\` reads \`${opts.transport.toUpperCase()}*\` vars. Same helper on gateway client-modules and each MS \`main.ts\`. Supports tcp / redis / nats / mqtt / rmq / kafka — change by flipping \`*_TRANSPORT\` in \`.env\`.
 
 **Env layering**:
-1. Root \`.env\` — \`DB_PROVIDER\`
+${
+  mono
+    ? `1. Root \`.env\` — \`DB_PROVIDER\`
+2. \`apps/monolith/.env\` — the one file of the monolith process (gateway + ${hostedList}; each key once)
+3. \`apps/api/.env\`, \`apps/microservices/<name>/.env\` — the separate services, and every service after a split (\`${splitCmd}\`)
+`
+    : `1. Root \`.env\` — \`DB_PROVIDER\`
 2. \`apps/api/.env\` — gateway transport endpoints
 3. \`apps/microservices/<name>/.env\` — each MS provider + transport
-${hasClient ? '4. `apps/client/.env` — `VITE_API_URL`\n' : ''}
+`
+}${hasClient ? '4. `apps/client/.env` — `VITE_API_URL`\n' : ''}
 ## Commands
 
 \`\`\`bash
-${devCmd}                     # start all services
+${
+  mono
+    ? `${devCmd}                     # one process: monolith (gateway + ${hostedList})${separate.length > 0 ? ` + ${separate.join(', ')}` : ''}${hasClient ? ' + client' : ''}
+${splitCmd}            # split: gateway + every microservice as its own process
+${nx} run monolith:serve      # monolith only`
+    : `${devCmd}                     # start all services
 ${nx} run api:serve           # gateway only
-${nx} run auth:serve          # auth MS only
+${nx} run auth:serve          # auth MS only`
+}
 ${nx} test <project>          # run tests
 ${nx} lint <project>          # lint
 ${nx} build <project>         # build
@@ -303,7 +346,7 @@ ${nx} g @nx/nest:resource     # generate NestJS resource
 
 | File | Key vars |
 |------|----------|
-${opts.authProvider !== 'none' ? `| \`apps/microservices/auth/.env\` | \`AUTH_PROVIDER=${opts.authProvider}\`, ${opts.authProvider === 'supabase' ? '`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`' : '`FB_ADMIN_*`, `FIREBASE_WEB_API_KEY`'} |\n` : ''}${opts.upload !== 'none' ? `| \`apps/microservices/upload/.env\` | \`STORAGE_PROVIDER=${opts.upload}\`, provider creds |\n` : ''}${opts.example !== 'none' ? `| \`apps/microservices/notes/.env\` | \`DB_PROVIDER=${opts.dbProvider}\`, DB creds |\n` : ''}${hasClient ? '| `apps/client/.env` | `VITE_API_URL=/api` (proxied to :3001 in dev) |' : ''}
+${envRows}${hasClient ? '| `apps/client/.env` | `VITE_API_URL=/api` (proxied to :3001 in dev) |' : ''}
 
 ## Testing
 

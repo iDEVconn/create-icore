@@ -173,6 +173,7 @@ apps/microservices/auth/tsconfig.json
 apps/microservices/auth/tsconfig.spec.json
 apps/microservices/auth/vitest.config.mts
 apps/microservices/auth/webpack.config.js
+apps/monolith/.env
 apps/monolith/.env.example
 apps/monolith/eslint.config.mjs
 apps/monolith/package.json

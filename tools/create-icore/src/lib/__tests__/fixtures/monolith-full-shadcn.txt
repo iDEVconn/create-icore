@@ -230,6 +230,7 @@ apps/microservices/upload/tsconfig.json
 apps/microservices/upload/tsconfig.spec.json
 apps/microservices/upload/vitest.config.mts
 apps/microservices/upload/webpack.config.js
+apps/monolith/.env
 apps/monolith/.env.example
 apps/monolith/eslint.config.mjs
 apps/monolith/package.json
