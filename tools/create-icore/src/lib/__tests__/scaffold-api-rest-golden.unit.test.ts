@@ -23,6 +23,9 @@ const NEUTRAL_HTTP = [
   'apps/api/src/app/http/__tests__/context-aware-throttler.guard.unit.test.ts',
   'apps/api/src/app/http/__tests__/current-user.decorator.unit.test.ts',
   'apps/api/src/app/http/__tests__/execution-context.unit.test.ts',
+  // The gateway setup shared by apps/api and the monolith host.
+  'apps/api/src/configure-gateway.ts',
+  'apps/api/src/__tests__/configure-gateway.unit.test.ts',
 ];
 const NEUTRAL_NOTES = [
   'apps/api/src/app/notes/notes-gateway.service.ts',

@@ -14,6 +14,7 @@ import type {
   CreateIcoreOptions,
   SessionStoreKind,
   HostKind,
+  ArchitectureKind,
 } from './options.js';
 
 export class ConfigFileError extends Error {
@@ -65,6 +66,7 @@ const MS_TRANSPORTS: readonly MsTransport[] = [
 ];
 const SESSION_STORES: readonly SessionStoreKind[] = ['redis', 'memory', 'durable-object'];
 const HOSTS: readonly HostKind[] = ['node', 'cloudflare'];
+const ARCHITECTURES: readonly ArchitectureKind[] = ['microservices', 'monolith'];
 const PACKAGE_MANAGERS: readonly PackageManager[] = ['yarn', 'npm', 'pnpm'];
 
 function assertEnum<T extends string>(
@@ -105,6 +107,8 @@ export function validateConfig(raw: unknown, label = 'config field'): Partial<Cr
     result.projectName = v;
   }
   if ('host' in obj) result.host = assertEnum('host', obj['host'], HOSTS, label);
+  if ('architecture' in obj)
+    result.architecture = assertEnum('architecture', obj['architecture'], ARCHITECTURES, label);
   if ('authProvider' in obj)
     result.authProvider = assertEnum('authProvider', obj['authProvider'], AUTH_PROVIDERS, label);
   if ('dbProvider' in obj)

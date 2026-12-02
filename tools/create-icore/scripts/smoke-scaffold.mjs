@@ -85,10 +85,20 @@ const projects = (
   .filter(Boolean);
 // The Worker is part of every cloudflare scaffold: always typecheck/build it.
 if (host === 'cloudflare' && !projects.includes('worker')) projects.push('worker');
-const services = (args.services ?? 'api,auth,upload,notes')
+const architecture = args.architecture ?? 'microservices';
+const isMonolith = architecture === 'monolith' && host !== 'cloudflare';
+// A monolith project builds `monolith` too (it imports the hosted apps' sources).
+if (isMonolith && !projects.includes('monolith')) projects.push('monolith');
+// The in-process three (gateway, auth, upload, notes) are NOT booted on their own in a monolith:
+// `monolith` is the one process for them. payment / jobs / ai-orchestrator stay separate services.
+const OUT_OF_PROCESS = ['payment', 'jobs', 'ai-orchestrator'];
+const requestedServices = (args.services ?? 'api,auth,upload,notes')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
+const services = isMonolith
+  ? ['monolith', ...requestedServices.filter((s) => OUT_OF_PROCESS.includes(s))]
+  : requestedServices;
 const targets = (args.targets ?? 'build')
   .split(',')
   .map((s) => s.trim())
@@ -97,6 +107,7 @@ const targets = (args.targets ?? 'build')
 const opts = {
   projectName: 'smoke-app',
   host,
+  architecture,
   targetDir: '',
   authProvider: args.auth ?? 'supabase',
   dbProvider: args.db ?? (host === 'cloudflare' ? 'none' : 'supabase'),
@@ -141,6 +152,7 @@ const TSCONFIG = {
   jobs: 'apps/microservices/jobs/tsconfig.app.json',
   'ai-orchestrator': 'apps/microservices/ai-orchestrator/tsconfig.app.json',
   api: 'apps/api/tsconfig.app.json',
+  monolith: 'apps/monolith/tsconfig.app.json',
   'template-shared': 'libs/template-shared/tsconfig.lib.json',
   client: 'apps/client/tsconfig.app.json',
   worker: 'apps/worker/tsconfig.json',
@@ -224,7 +236,7 @@ async function main() {
   opts.targetDir = join(dir, opts.projectName);
   await mkdir(opts.targetDir, { recursive: true });
 
-  const combo = `host=${host} auth=${opts.authProvider} db=${opts.dbProvider} upload=${opts.upload} payment=${opts.payment} jobs=${opts.jobs} ai=${opts.ai} api=${opts.api} transport=${opts.transport} session=${opts.session} pm=${pm} mode=${mode} run=${doRun}`;
+  const combo = `host=${host} architecture=${architecture} auth=${opts.authProvider} db=${opts.dbProvider} upload=${opts.upload} payment=${opts.payment} jobs=${opts.jobs} ai=${opts.ai} api=${opts.api} transport=${opts.transport} session=${opts.session} pm=${pm} mode=${mode} run=${doRun}`;
   console.log(`\n=== smoke: ${combo} ===`);
 
   await scaffold(opts, templatesDir);
@@ -367,7 +379,8 @@ async function main() {
     // Trim to services that this combo actually generated (e.g. upload=none /
     // example=none / payment=none drop their microservice).
     const present = services.filter((s) => {
-      const appDir = s === 'api' ? 'apps/api' : `apps/microservices/${s}`;
+      const appDir =
+        s === 'api' ? 'apps/api' : s === 'monolith' ? 'apps/monolith' : `apps/microservices/${s}`;
       return existsSync(join(opts.targetDir, appDir));
     });
     if (present.length === 0) {
@@ -376,7 +389,8 @@ async function main() {
       // The services bind fixed ports (gateway 3001, auth 4001, ...): another project's dev server
       // there would answer the probes and fail them with a misleading status.
       const gatewayPort = Number(process.env.API_PORT ?? 3001);
-      for (const port of [gatewayPort, 4001]) {
+      // A monolith binds only the gateway port (auth runs in-process on `local`).
+      for (const port of isMonolith ? [gatewayPort] : [gatewayPort, 4001]) {
         if (await isPortInUse(port)) {
           console.error(
             `\n✗ smoke cannot start: port ${port} is already in use (another dev server?). Free it and rerun.`,
@@ -390,14 +404,12 @@ async function main() {
       //  - auth + auth MS in the boot set + session=memory: the first-user login journey over REST.
       //    memory only because the redis default needs a Redis service this job does not have.
       const probes = [];
-      const hasGateway = present.includes('api');
+      // In a monolith the one process is the gateway and hosts auth (when auth is on).
+      const hasGateway = present.includes('api') || present.includes('monolith');
+      const hasAuthMs =
+        present.includes('auth') || (present.includes('monolith') && opts.authProvider !== 'none');
       if (hasGateway && opts.api !== 'rest') probes.push(() => probeGraphql(opts.authProvider));
-      if (
-        hasGateway &&
-        present.includes('auth') &&
-        opts.authProvider !== 'none' &&
-        opts.session === 'memory'
-      ) {
+      if (hasGateway && hasAuthMs && opts.authProvider !== 'none' && opts.session === 'memory') {
         probes.push(() => probeLogin());
       }
       const probe = probes.length > 0 ? composeProbes(probes) : null;

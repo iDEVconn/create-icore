@@ -47,3 +47,4 @@ ruvector.db
 # superpowers SDD scratch workspace (briefs/reports/ledger copied into
 # docs/superpowers/plans/<branch-slug>-execution-record/ before merge)
 .superpowers/
+.vitest

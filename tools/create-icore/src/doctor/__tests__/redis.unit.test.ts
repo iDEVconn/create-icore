@@ -138,6 +138,70 @@ describe('checkRedis', () => {
   });
 });
 
+describe('checkRedis (monolith)', () => {
+  const mono = (o: Partial<BlueprintJson> = {}) =>
+    bp({ architecture: 'monolith', payment: 'none', ai: 'none', ...o });
+
+  async function monolithProject(files: Record<string, string>): Promise<string> {
+    const dir = await mkdtemp(join(tmpdir(), 'doctor-redis-'));
+    for (const [rel, text] of Object.entries(files)) {
+      await mkdir(join(dir, rel), { recursive: true });
+      await writeFile(join(dir, rel, '.env'), text);
+      await writeFile(join(dir, rel, '.env.example'), '');
+    }
+    return dir;
+  }
+
+  it('reads SESSION_STORE from apps/monolith/.env, not apps/api/.env', async () => {
+    const dir = await monolithProject({
+      'apps/monolith': 'SESSION_STORE=memory\n',
+      'apps/api': 'SESSION_REDIS_URL=redis://localhost:6379\n',
+    });
+    expect(await checkRedis({ projectDir: dir, blueprint: mono() }, fakeDeps())).toEqual([]);
+  });
+
+  it('names apps/monolith/.env in the hint when no URL exists', async () => {
+    const dir = await monolithProject({ 'apps/monolith': 'API_PORT=3001\n', 'apps/api': '' });
+    const r = await checkRedis({ projectDir: dir, blueprint: mono() }, fakeDeps());
+    expect(r[0]?.hint).toContain('apps/monolith/.env');
+  });
+
+  it("does not probe the hosted services' transport URLs (local in-process)", async () => {
+    const dir = await monolithProject({
+      'apps/monolith': 'SESSION_REDIS_URL=redis://sessions:6379\n',
+      'apps/microservices/auth': 'AUTH_REDIS_URL=redis://auth-broker:6379\n',
+      'apps/microservices/upload': 'UPLOAD_REDIS_URL=redis://upload-broker:6379\n',
+      'apps/microservices/notes': 'NOTES_REDIS_URL=redis://notes-broker:6379\n',
+    });
+    const tcpOpen = vi.fn(async () => true);
+    await checkRedis(
+      { projectDir: dir, blueprint: mono({ transport: 'redis' }) },
+      fakeDeps({ tcpOpen }),
+    );
+    expect(tcpOpen).toHaveBeenCalledTimes(1);
+    expect(tcpOpen).toHaveBeenCalledWith('sessions', 6379, 1000);
+  });
+
+  it('does not need Redis for transport=redis when no service runs outside the monolith', async () => {
+    const dir = await monolithProject({ 'apps/monolith': 'SESSION_STORE=memory\n' });
+    expect(
+      await checkRedis({ projectDir: dir, blueprint: mono({ transport: 'redis' }) }, fakeDeps()),
+    ).toEqual([]);
+  });
+
+  it('still needs Redis for transport=redis when payment runs as its own process', async () => {
+    const dir = await monolithProject({
+      'apps/monolith': 'SESSION_STORE=memory\nPAYMENT_REDIS_URL=redis://broker:6379\n',
+    });
+    const tcpOpen = vi.fn(async () => true);
+    await checkRedis(
+      { projectDir: dir, blueprint: mono({ transport: 'redis', payment: 'paypal' }) },
+      fakeDeps({ tcpOpen }),
+    );
+    expect(tcpOpen).toHaveBeenCalledWith('broker', 6379, 1000);
+  });
+});
+
 describe('DEFAULT_CHECKS', () => {
   it('includes the ports and redis checks', () => {
     expect(DEFAULT_CHECKS).toContain(checkPorts);

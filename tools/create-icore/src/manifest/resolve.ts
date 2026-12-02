@@ -1,4 +1,9 @@
-import { hostOf, validateOptions, type CreateIcoreOptions } from '../lib/options.js';
+import {
+  architectureOf,
+  hostOf,
+  validateOptions,
+  type CreateIcoreOptions,
+} from '../lib/options.js';
 import type { Unit } from './types.js';
 import { MANIFEST } from './index.js';
 
@@ -206,6 +211,7 @@ export function resolveUnits(opts: CreateIcoreOptions): Unit[] {
     MANIFEST.transport[opts.transport],
   ];
   if (hostOf(opts) === 'cloudflare') units.push(MANIFEST.host.cloudflare);
+  if (architectureOf(opts) === 'monolith') units.push(MANIFEST.host.monolith);
   if (opts.upload !== 'none') units.push(MANIFEST.storage[opts.upload]);
   if (opts.payment !== 'none') units.push(MANIFEST.feature.payment);
   if (opts.jobs !== 'none') units.push(MANIFEST.feature.jobs);
@@ -244,6 +250,7 @@ export function resolveBindings(rawOpts: CreateIcoreOptions): BindingDiagnostic 
     ...Object.values(MANIFEST.db),
     ...Object.values(MANIFEST.feature),
     MANIFEST.host.cloudflare,
+    MANIFEST.host.monolith,
     MANIFEST.shared.firebaseAdmin,
   ];
   const inactiveUnits = allCandidateUnits.filter((u) => !activeSet.has(u));
@@ -299,6 +306,12 @@ export function resolveBindings(rawOpts: CreateIcoreOptions): BindingDiagnostic 
     for (const p of AUTH_NONE_EXCLUDED_PATHS) {
       addExcludedPath(p);
     }
+  }
+
+  if (architectureOf(opts) === 'monolith') {
+    // Maintainer-only: it starts all three hosted services and logs in, so it is red for any
+    // other feature set. The generated apps/monolith has no test files (`passWithNoTests`).
+    excludedPaths.add('apps/monolith/src/__tests__');
   }
 
   if (hostOf(opts) === 'cloudflare') {

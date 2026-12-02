@@ -26,19 +26,20 @@ Two facts apply to every tier:
 
 Values not listed in a row are not offered.
 
-| Option        | Tier 1 (booted nightly)                                       | Tier 2 (typechecked only)      | Tier 3 (unit-tested only) |
-| ------------- | ------------------------------------------------------------- | ------------------------------ | ------------------------- |
-| `--auth`      | `supabase`, `firebase`, `mongodb`, `none`                     | `postgres`                     |                           |
-| `--db`        | `supabase`, `firebase`, `mongodb`, `d1`, `none`               | `postgres`                     | `sqlite`                  |
-| `--upload`    | `supabase`, `firebase`, `cloudinary`, `mongodb`, `r2`, `none` |                                | `minio`                   |
-| `--payment`   | `paypal`, `none`                                              |                                |                           |
-| `--jobs`      | `bullmq`, `none`                                              |                                |                           |
-| `--ai`        | `llm-router`, `none`                                          |                                |                           |
-| `--transport` | `tcp`, `nats`, `mqtt`, `rmq`, `kafka`                         | `redis`                        |                           |
-| `--session`   | `memory`                                                      | `redis` (default, no boot leg) |                           |
-| `--ui`        | `shadcn`, `antd`, `mui`, `none`                               |                                |                           |
-| `--api`       | `rest`, `graphql`, `both`                                     |                                |                           |
-| `--host`      | `node`, `cloudflare` (Worker smoke under `wrangler dev`)      |                                |                           |
+| Option           | Tier 1 (booted nightly)                                       | Tier 2 (typechecked only)      | Tier 3 (unit-tested only) |
+| ---------------- | ------------------------------------------------------------- | ------------------------------ | ------------------------- |
+| `--auth`         | `supabase`, `firebase`, `mongodb`, `none`                     | `postgres`                     |                           |
+| `--db`           | `supabase`, `firebase`, `mongodb`, `d1`, `none`               | `postgres`                     | `sqlite`                  |
+| `--upload`       | `supabase`, `firebase`, `cloudinary`, `mongodb`, `r2`, `none` |                                | `minio`                   |
+| `--payment`      | `paypal`, `none`                                              |                                |                           |
+| `--jobs`         | `bullmq`, `none`                                              |                                |                           |
+| `--ai`           | `llm-router`, `none`                                          |                                |                           |
+| `--transport`    | `tcp`, `nats`, `mqtt`, `rmq`, `kafka`                         | `redis`                        |                           |
+| `--session`      | `memory`                                                      | `redis` (default, no boot leg) |                           |
+| `--ui`           | `shadcn`, `antd`, `mui`, `none`                               |                                |                           |
+| `--api`          | `rest`, `graphql`, `both`                                     |                                |                           |
+| `--host`         | `node`, `cloudflare` (Worker smoke under `wrangler dev`)      |                                |                           |
+| `--architecture` | `microservices`                                               | `monolith` (see below)         |                           |
 
 Reading the table:
 
@@ -53,6 +54,16 @@ Reading the table:
 - A combination is only as strong as its weakest value. The nightly matrix is a covering set
   (every value at least once), not the product of all values: a pairing nobody listed
   (for example `--auth=mongodb --upload=r2`) is covered per value, not as a pair.
+- `--architecture=monolith` starts in Tier 2: Layer A typechecks a monolith combo on every affected PR
+  (`monolith-supabase`), and a nightly leg (`monolith-supabase-memory-shadcn`: install, build, lint,
+  tests, `doctor`, boot of the one `monolith` service and the login probe) exists but has not run yet.
+  Once that leg has passed on `main` the value moves to Tier 1; this page is not updated
+  automatically. `Dockerfile.monolith` is built by the `docker-build` job of `pipeline.yml`, which
+  runs only on pushes to `main` and PRs into `main`, so its first CI build is the `dev` → `main`
+  promotion. A local `docker build -f Dockerfile.monolith .` on the repo succeeded on 2026-12-02 and
+  the image answered a login with 401 under `NODE_ENV=development`; it was not built on a
+  scaffolded project. A boot smoke with `--run` for a monolith passed once by hand
+  (`--session=memory`, login probe included).
 - The login probe (register, login, session, wrong password) runs on `--session=memory` legs with
   auth. The GraphQL probe runs on `--api=graphql|both` legs.
 
