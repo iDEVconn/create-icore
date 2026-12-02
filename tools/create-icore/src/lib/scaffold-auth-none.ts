@@ -77,6 +77,31 @@ export async function removeAuthOnlyPaths(
     '@icore/auth-client',
     'cookie-parser',
   ]);
+  await stripCookieParser(targetDir);
+}
+
+/**
+ * The gateway setup (`configure-gateway.ts`) is shared with the full variant, but without auth
+ * there are no sessions: no cookie parser, and the `cookie-parser` dependency is gone above.
+ */
+async function stripCookieParser(targetDir: string): Promise<void> {
+  const file = join(targetDir, 'apps/api/src/configure-gateway.ts');
+  let src: string;
+  try {
+    src = await readFile(file, 'utf8');
+  } catch (err) {
+    if (isEnoent(err)) return; // not in test scaffolds
+    throw err;
+  }
+  const next = src
+    .replace(/^import cookieParser from 'cookie-parser';\n/m, '')
+    .replace(/^ {2}app\.use\(cookieParser\(\)\);\n/m, '');
+  if (/cookie-?[pP]arser/.test(next)) {
+    throw new Error(
+      'configure-gateway.ts changed: update stripCookieParser (scaffold-auth-none.ts)',
+    );
+  }
+  await writeFile(file, next);
 }
 
 // ─── Tsconfig alias strips ────────────────────────────────────────────────────
@@ -136,52 +161,6 @@ export async function removeDockerComposeAuthService(targetDir: string): Promise
 }
 
 // ─── Auth-none variant file contents ─────────────────────────────────────────
-
-const GATEWAY_MAIN_TS = `\
-import { Logger } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
-import { NestExpressApplication } from '@nestjs/platform-express';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { formatGatewayBanner } from '@icore/shared';
-import { AppModule } from './app/app.module';
-import { GATEWAY_SERVICES } from './app/gateway-services';
-import pkg from '@icore/package.json';
-
-const DEFAULT_PORT = 3001;
-
-async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
-  app.setGlobalPrefix('api');
-
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('iCore API')
-    .setDescription('iCore Gateway HTTP surface')
-    .setVersion(pkg.version)
-    .addBearerAuth()
-    .build();
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('api/docs', app, document);
-
-  const port = Number(process.env.API_PORT ?? DEFAULT_PORT);
-  await app.listen(port);
-}
-
-bootstrap()
-  .then(() => {
-    const origin = process.env.API_ORIGIN ?? 'http://localhost';
-    const port = Number(process.env.API_PORT ?? DEFAULT_PORT);
-    new Logger('API-Bootstrap').log(
-      formatGatewayBanner({ port, origin, services: GATEWAY_SERVICES }),
-    );
-  })
-  .catch((err) => {
-    new Logger('API-Bootstrap').error(
-      'Gateway bootstrap failed',
-      err instanceof Error ? err.stack : err,
-    );
-    process.exit(1);
-  });
-`;
 
 // auth=none has no AuthModule, and the global throttler guard is registered there. Without this
 // APP_GUARD the gateway registered ThrottlerModule but enforced nothing (no rate limit at all), and
@@ -899,7 +878,6 @@ export function LayoutHeader() {
 // ─── Variant overlay ──────────────────────────────────────────────────────────
 
 const COMMON_VARIANTS: Record<string, string> = {
-  'apps/api/src/main.ts': GATEWAY_MAIN_TS,
   'apps/api/src/app/app.module.ts': GATEWAY_APP_MODULE_TS,
   'apps/api/src/app/ai/ai.module.ts': AI_MODULE_NO_AUTH_TS,
   'libs/shared/src/client.ts': SHARED_CLIENT_TS,

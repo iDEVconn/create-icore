@@ -27,6 +27,11 @@ const NEUTRAL_HTTP = [
   'apps/api/src/configure-gateway.ts',
   'apps/api/src/__tests__/configure-gateway.unit.test.ts',
 ];
+/** Not generated with --auth=none (no sessions, no cookie parser, no auth service). */
+const NEUTRAL_COOKIES = [
+  'apps/api/src/__tests__/configure-gateway-cookies.unit.test.ts',
+  'apps/api/src/__tests__/assert-gateway-auth-secret.unit.test.ts',
+];
 const NEUTRAL_NOTES = [
   'apps/api/src/app/notes/notes-gateway.service.ts',
   'apps/api/src/app/notes/__tests__/notes-gateway.service.unit.test.ts',
@@ -94,6 +99,7 @@ const CASES: GoldenCase[] = [
     options: { ui },
     neutral: [
       ...NEUTRAL_HTTP,
+      ...NEUTRAL_COOKIES,
       ...NEUTRAL_NOTES,
       ...NEUTRAL_STORAGE,
       ...NEUTRAL_PROFILE,

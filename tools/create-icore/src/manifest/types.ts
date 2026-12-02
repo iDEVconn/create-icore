@@ -52,7 +52,9 @@ export interface Manifest {
   apiClient: Unit;
   transport: Record<MsTransport, Unit>;
   /** Hosting targets other than the default Node deployment. */
-  host: { cloudflare: Unit; monolith: Unit };
+  host: { cloudflare: Unit };
+  /** Layouts of the Node host: what only `--architecture=monolith` ships. */
+  architecture: { monolith: Unit };
   /** Shared units pulled in by a cross-axis rule (not a direct user choice). */
   shared: { firebaseAdmin: Unit };
 }
