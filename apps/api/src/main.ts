@@ -6,6 +6,7 @@ import { formatGatewayBanner } from '@icore/shared';
 import { AppModule } from './app/app.module';
 import { GATEWAY_SERVICES } from './app/gateway-services';
 import { assertGatewayAuthSecret, configureGateway } from './configure-gateway';
+import { shouldEnableSwagger } from './should-enable-swagger';
 
 const DEFAULT_PORT = 3001;
 
@@ -23,7 +24,12 @@ bootstrap()
     const origin = process.env.API_ORIGIN ?? 'http://localhost';
     const port = Number(process.env.API_PORT ?? DEFAULT_PORT);
     new Logger('API-Bootstrap').log(
-      formatGatewayBanner({ port, origin, services: GATEWAY_SERVICES }),
+      formatGatewayBanner({
+        port,
+        origin,
+        services: GATEWAY_SERVICES,
+        swagger: shouldEnableSwagger(process.env['NODE_ENV']),
+      }),
     );
   })
   .catch((err) => {

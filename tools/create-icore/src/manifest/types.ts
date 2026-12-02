@@ -30,7 +30,7 @@ export interface Unit {
   /** A plain NestJS module the gateway app.module imports (no forRoot). */
   gatewayModule?: { importFrom: string; symbol: string };
   /** Name of a docker-compose service block this feature owns. */
-  dockerService?: 'jobs' | 'ai' | 'payment';
+  dockerService?: 'jobs' | 'ai' | 'payment' | 'notes';
   /** App-level (not lib) test files that belong to this unit and must be removed
    *  when the unit is NOT selected (they import the unit's now-absent lib). */
   appTests?: string[];

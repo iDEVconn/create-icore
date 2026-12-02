@@ -35,6 +35,7 @@ const PATHS_TO_COPY = [
   'Dockerfile.gateway',
   'Dockerfile.ms-auth',
   'Dockerfile.ms-upload',
+  'Dockerfile.ms-notes',
   'Dockerfile.ms-jobs',
   'Dockerfile.ms-payment',
   'Dockerfile.ms-ai',

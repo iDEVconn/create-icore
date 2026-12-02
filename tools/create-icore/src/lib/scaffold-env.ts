@@ -494,10 +494,10 @@ export async function writeMonolithEnv(targetDir: string, opts: CreateIcoreOptio
 
 // Default TCP ports of the gateway-proxied MSs that ship in docker-compose.yml
 // (match each MS .env.example). Payment/ai are already tcp in the template.
-const COMPOSE_TCP_PORTS: Record<string, number> = { AUTH: 4001, UPLOAD: 4002 };
+const COMPOSE_TCP_PORTS: Record<string, number> = { AUTH: 4001, UPLOAD: 4002, NOTES: 4004 };
 
 /**
- * docker-compose.yml is templated with `*_TRANSPORT: redis` for auth + upload
+ * docker-compose.yml is templated with `*_TRANSPORT: redis` for auth, upload + notes
  * (MS and gateway sides). Rewrite those to the transport the user picked:
  *  - redis: untouched.
  *  - tcp: MS binds 0.0.0.0:<port>, gateway targets the compose service name; the
@@ -522,6 +522,7 @@ export async function rewriteComposeTransport(
   const services: { prefix: string; service: string }[] = [
     { prefix: 'AUTH', service: 'auth' },
     { prefix: 'UPLOAD', service: 'upload' },
+    { prefix: 'NOTES', service: 'notes' },
   ];
   const pair = (prefix: string) =>
     new RegExp(`( {6})${prefix}_TRANSPORT: redis\\n {6}${prefix}_REDIS_URL:[^\\n]*`, 'g');
@@ -592,7 +593,7 @@ export async function rewriteComposeSession(
   await writeFile(composePath, compose);
 }
 
-/** Compose services the monolith hosts in process (`notes` has no compose service today). */
+/** Compose services the monolith hosts in process (`notes` has its own compose service too). */
 const HOSTED_COMPOSE_SERVICES = ['auth', 'upload', 'notes'];
 /** An env line (or a broker-transport hint comment) for a service the monolith hosts. */
 const HOSTED_ENV_LINE = /^ {6}(?:# )?(?:AUTH|UPLOAD|NOTES)_/;

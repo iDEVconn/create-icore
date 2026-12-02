@@ -22,6 +22,7 @@ import { buildTransportMS, formatGatewayBanner } from '@icore/shared';
 import { AppModule } from '../../api/src/app/app.module';
 import { GATEWAY_SERVICES } from '../../api/src/app/gateway-services';
 import { assertGatewayAuthSecret, configureGateway } from '../../api/src/configure-gateway';
+import { shouldEnableSwagger } from '../../api/src/should-enable-swagger';
 import { MICROSERVICES } from './hosted-apps';
 
 export const DEFAULT_PORT = 3001;
@@ -87,5 +88,10 @@ export async function startMonolith(): Promise<Monolith> {
 /** The gateway banner; hosted services read `local` because `startMonolith` set it. */
 export function formatMonolithBanner(port: number): string {
   const origin = process.env['API_ORIGIN'] ?? 'http://localhost';
-  return formatGatewayBanner({ port, origin, services: GATEWAY_SERVICES });
+  return formatGatewayBanner({
+    port,
+    origin,
+    services: GATEWAY_SERVICES,
+    swagger: shouldEnableSwagger(process.env['NODE_ENV']),
+  });
 }
