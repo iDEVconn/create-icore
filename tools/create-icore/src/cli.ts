@@ -9,6 +9,7 @@ import { scaffold } from './lib/scaffold.js';
 import { pmRun } from './lib/options.js';
 import { authEmailNotice } from './lib/auth-email-notice.js';
 import { runMigrateCli } from './migrate/migrate-cli.js';
+import { runDoctorCli } from './doctor/doctor-cli.js';
 
 const [nodeMajor] = process.versions.node.split('.').map(Number);
 if (nodeMajor < 22) {
@@ -25,6 +26,11 @@ const templatesDir = resolve(here, '..', 'templates');
 async function main() {
   if (process.argv[2] === 'migrate') {
     await runMigrateCli(process.argv.slice(3));
+    return;
+  }
+
+  if (process.argv[2] === 'doctor') {
+    process.exitCode = await runDoctorCli(process.argv.slice(3));
     return;
   }
 

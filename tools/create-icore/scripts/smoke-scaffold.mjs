@@ -18,6 +18,7 @@
 //   test  : (install mode, on by default, --test=false to skip) nx run-many -t test over the
 //           WHOLE generated workspace, i.e. what a user's `yarn test` runs. It must be green with
 //           no Redis and no network.
+//   doctor: (install mode) `create-icore doctor` in the generated project; exit 1 fails the smoke.
 //   run   : nx run-many -t serve over the services; assert each stays up for
 //           --run-seconds without exiting or logging a crash marker, then probe the booted
 //           gateway (smoke-probes.mjs): /api/graphql for api=graphql|both, and the first-user
@@ -339,6 +340,19 @@ async function main() {
       process.exit(testCode);
     }
     console.log(`✓ generated project's tests green (${combo})`);
+  }
+
+  // `create-icore doctor` on the fresh project (install mode, before boot): a freshly generated
+  // project must be healthy. Warnings are fine (placeholder provider credentials); an error fails.
+  if (mode === 'install') {
+    console.log('\n--- create-icore doctor ---');
+    const doctorCode = run('node', [join(cliRoot, 'dist', 'cli.js'), 'doctor'], opts.targetDir);
+    if (doctorCode !== 0) {
+      console.error(
+        `\n✗ smoke FAILED (${combo}) — create-icore doctor reported errors. inspect: ${opts.targetDir}`,
+      );
+      process.exit(doctorCode);
+    }
   }
 
   if (doRun && host === 'cloudflare') {

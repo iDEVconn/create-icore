@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { computePlan } from '../plan.js';
+import { computePlan, highestVersion, projectAxesFromBlueprint } from '../plan.js';
+import type { BlueprintJson } from '../../manifest/blueprint.js';
 import type { RegistryEntry, RegistryFile } from '../../migrations/build-registry.js';
 
 function entry(over: Partial<RegistryEntry> = {}): RegistryEntry {
@@ -75,5 +76,32 @@ describe('computePlan', () => {
     };
     const plan = computePlan(registry, '0.0.0', '9.9.9', { api: 'graphql', ui: 'mui' });
     expect(plan.map((e) => e.id).sort()).toEqual(['gql', 'gql-mui']);
+  });
+});
+
+describe('projectAxesFromBlueprint', () => {
+  it("defaults api to 'rest' for old blueprints and maps the axes", () => {
+    const axes = projectAxesFromBlueprint({
+      authProvider: 'supabase',
+      dbProvider: 'supabase',
+      upload: 'none',
+      payment: 'none',
+      jobs: 'none',
+      example: 'notes',
+      ui: 'shadcn',
+      transport: 'tcp',
+    } as unknown as BlueprintJson);
+    expect(axes['api']).toBe('rest');
+    expect(axes['ui']).toBe('shadcn');
+    expect(axes['authProvider']).toBe('supabase');
+  });
+});
+
+describe('highestVersion', () => {
+  it("is '0.0.0' for an empty registry and the max otherwise", () => {
+    expect(highestVersion({ entries: [] })).toBe('0.0.0');
+    expect(
+      highestVersion({ entries: [entry({ version: '0.2.0' }), entry({ version: '0.10.0' })] }),
+    ).toBe('0.10.0');
   });
 });
