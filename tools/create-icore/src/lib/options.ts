@@ -13,6 +13,8 @@ export type UiLibrary = 'shadcn' | 'antd' | 'mui' | 'none';
 /** Which API surface the gateway exposes: REST controllers, GraphQL resolvers, or both. */
 export type ApiStyle = 'rest' | 'graphql' | 'both';
 export type HostKind = 'node' | 'cloudflare';
+/** `monolith` hosts the gateway and the microservices in one Node process (`apps/monolith`). */
+export type ArchitectureKind = 'microservices' | 'monolith';
 /** `local` is in-process and only exists on the Cloudflare Workers host. */
 export type MsTransport = 'tcp' | 'redis' | 'nats' | 'mqtt' | 'rmq' | 'kafka' | 'local';
 /** `durable-object` is only available on the Cloudflare Workers host. */
@@ -30,6 +32,12 @@ export function pmRun(pm: PackageManager, script: string): string {
 
 export interface OptionsValidation {
   warnings: string[];
+  /**
+   * Combinations that are valid but need the user's confirmation (interactive: asked; no terminal:
+   * an error naming `--yes`; `--yes`: printed and accepted). Each one that changes an option
+   * already has that change in `corrected`.
+   */
+  conflicts: string[];
   /** Combinations that cannot be generated at all (the caller must stop). */
   errors: string[];
   /** Options with incompatibilities auto-corrected (e.g. example downgraded to none). */
@@ -43,6 +51,7 @@ export interface OptionsValidation {
 export function validateOptions(opts: CreateIcoreOptions): OptionsValidation {
   const warnings: string[] = [];
   const errors: string[] = [];
+  const conflicts: string[] = [];
   let corrected = opts;
 
   if (hostOf(opts) === 'cloudflare') {
@@ -137,7 +146,39 @@ export function validateOptions(opts: CreateIcoreOptions): OptionsValidation {
     );
   }
 
-  return { warnings, errors, corrected };
+  if (architectureOf(opts) === 'monolith') {
+    // `auth=none` forces the notes example off (see above), so no auth also means no example.
+    const hostsNothing = opts.authProvider === 'none' && opts.upload === 'none';
+    if (hostOf(opts) === 'cloudflare') {
+      conflicts.push(
+        '--architecture=monolith has no effect with --host=cloudflare (the Worker is already one process) — architecture set to microservices',
+      );
+      corrected = { ...corrected, architecture: 'microservices' };
+    } else if (hostsNothing) {
+      conflicts.push(
+        '--architecture=monolith has nothing to host in-process (auth, upload and the notes example are all off) — architecture set to microservices',
+      );
+      corrected = { ...corrected, architecture: 'microservices' };
+    } else if (
+      BROKER_TRANSPORTS.includes(opts.transport) &&
+      opts.payment === 'none' &&
+      opts.jobs === 'none' &&
+      opts.ai === 'none'
+    ) {
+      conflicts.push(
+        `--transport=${opts.transport} with --architecture=monolith crosses no boundary until a service is split (the value is kept for the split)`,
+      );
+    }
+  }
+
+  return { warnings, conflicts, errors, corrected };
+}
+
+const BROKER_TRANSPORTS: readonly MsTransport[] = ['nats', 'mqtt', 'rmq', 'kafka', 'redis'];
+
+/** Missing `architecture` (older configs, tests) means the classic one-process-per-service layout. */
+export function architectureOf(opts: Pick<CreateIcoreOptions, 'architecture'>): ArchitectureKind {
+  return opts.architecture ?? 'microservices';
 }
 
 /** Missing `host` (older configs, tests) means the classic Node deployment. */
@@ -149,6 +190,8 @@ export interface CreateIcoreOptions {
   projectName: string;
   /** Where the project runs: Node processes (default) or one Cloudflare Worker. */
   host?: HostKind;
+  /** One process per service (default) or the gateway and services in one Node process. */
+  architecture?: ArchitectureKind;
   targetDir: string;
   authProvider: AuthProvider;
   dbProvider: DbProvider;

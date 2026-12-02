@@ -18,6 +18,7 @@ vi.mock('@clack/prompts', async (orig) => {
 const FULL = [
   'my-app',
   '--host=node',
+  '--architecture=microservices',
   '--auth=supabase',
   '--db=supabase',
   '--upload=supabase',
@@ -102,6 +103,7 @@ describe('collectOptions without a TTY', () => {
     });
     expect(opts).toMatchObject({
       host: 'node',
+      architecture: 'microservices',
       authProvider: 'supabase',
       dbProvider: 'supabase',
       upload: 'supabase',

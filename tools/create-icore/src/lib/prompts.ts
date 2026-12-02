@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, validateConfig } from './config.js';
+import { validateOptions } from './options.js';
 import type {
   AuthProvider,
   DbProvider,
@@ -19,6 +20,7 @@ import type {
   CreateIcoreOptions,
   SessionStoreKind,
   HostKind,
+  ArchitectureKind,
 } from './options.js';
 
 function detectPackageManager(): PackageManager {
@@ -107,6 +109,9 @@ export function parseFlags(argv: string[]): ParsedFlags {
     switch (key) {
       case 'host':
         out.host = v as HostKind;
+        break;
+      case 'architecture':
+        out.architecture = v as ArchitectureKind;
         break;
       case 'auth':
         out.authProvider = v as AuthProvider;
@@ -246,6 +251,26 @@ export async function collectOptions({
   // Anything but an explicit Cloudflare answer is the classic Node deployment.
   const host: HostKind = hostAnswer === 'cloudflare' ? 'cloudflare' : 'node';
   const cf = host === 'cloudflare';
+
+  // The Worker is already one process, so the question only exists on the Node host.
+  const architecture: ArchitectureKind = cf
+    ? 'microservices'
+    : (flags.architecture ??
+      ((await choose('architecture', {
+        message: 'Process layout',
+        options: [
+          {
+            value: 'microservices' as ArchitectureKind,
+            label: 'Microservices — one process per service (the default)',
+          },
+          {
+            value: 'monolith' as ArchitectureKind,
+            label: 'Monolith — gateway and services in one process, split later if needed',
+          },
+        ],
+        initialValue: 'microservices' as ArchitectureKind,
+      })) as ArchitectureKind));
+  if (p.isCancel(architecture)) throw new Error('cancelled');
 
   const authProvider =
     flags.authProvider ??
@@ -483,9 +508,10 @@ export async function collectOptions({
     );
   }
 
-  return {
+  const chosen: CreateIcoreOptions = {
     projectName,
     host,
+    architecture,
     targetDir: resolve(cwd, projectName),
     authProvider,
     dbProvider,
@@ -502,4 +528,25 @@ export async function collectOptions({
     initGit,
     install,
   };
+
+  // Conflicts are valid-but-doubtful combinations: confirm each one, or accept them with --yes.
+  const { conflicts, corrected } = validateOptions(chosen);
+  if (conflicts.length > 0) {
+    if (nonInteractive && !useDefaults) {
+      throw new Error(
+        `These choices conflict:\n${conflicts.map((c) => `  - ${c}`).join('\n')}\n` +
+          `No terminal to confirm on: fix the flags, or add --yes to accept the outcome.`,
+      );
+    }
+    for (const conflict of conflicts) {
+      if (askNobody) {
+        p.log.warn(conflict);
+        continue;
+      }
+      const ok = await p.confirm({ message: `${conflict}. Continue?`, initialValue: true });
+      if (p.isCancel(ok) || ok === false) throw new Error('cancelled');
+    }
+  }
+
+  return { ...chosen, architecture: corrected.architecture };
 }
