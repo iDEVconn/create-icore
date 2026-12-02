@@ -33,4 +33,14 @@ describe('authEmailNotice', () => {
     expect(text).toContain('Password reset');
     expect(text).toContain('/reset-password');
   });
+
+  it('names apps/api/.env for CLIENT_ORIGIN by default', () => {
+    expect(authEmailNotice('supabase').join('\n')).toContain('CLIENT_ORIGIN in apps/api/.env');
+  });
+
+  it('names the gateway env file it is given (apps/monolith/.env in a monolith)', () => {
+    const text = authEmailNotice('supabase', 'apps/monolith/.env').join('\n');
+    expect(text).toContain('CLIENT_ORIGIN in apps/monolith/.env');
+    expect(text).not.toContain('apps/api/.env');
+  });
 });

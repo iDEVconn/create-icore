@@ -17,7 +17,7 @@ vi.mock('@nestjs/swagger', async () => {
   };
 });
 
-import { configureGateway } from '../configure-gateway';
+import { assertGatewayAuthSecret, configureGateway } from '../configure-gateway';
 
 function fakeApp() {
   const app = {
@@ -101,5 +101,37 @@ describe('configureGateway', () => {
     configureGateway(asNest);
     expect(swagger.createDocument).not.toHaveBeenCalled();
     expect(swagger.setup).not.toHaveBeenCalled();
+  });
+});
+
+describe('assertGatewayAuthSecret', () => {
+  const saved = {
+    NODE_ENV: process.env['NODE_ENV'],
+    AUTH_TCP_SECRET: process.env['AUTH_TCP_SECRET'],
+  };
+
+  afterEach(() => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  it('refuses to start in production without AUTH_TCP_SECRET, naming apps/api/.env by default', () => {
+    process.env['NODE_ENV'] = 'production';
+    delete process.env['AUTH_TCP_SECRET'];
+    expect(() => assertGatewayAuthSecret()).toThrow('apps/api/.env');
+  });
+
+  it('names the env file the host passes (apps/monolith/.env for the monolith)', () => {
+    process.env['NODE_ENV'] = 'production';
+    delete process.env['AUTH_TCP_SECRET'];
+    expect(() => assertGatewayAuthSecret('apps/monolith/.env')).toThrow('apps/monolith/.env');
+  });
+
+  it('passes when the secret is set', () => {
+    process.env['NODE_ENV'] = 'production';
+    process.env['AUTH_TCP_SECRET'] = 's3cret';
+    expect(() => assertGatewayAuthSecret('apps/monolith/.env')).not.toThrow();
   });
 });

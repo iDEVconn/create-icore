@@ -42,11 +42,11 @@ export async function startMonolith(): Promise<Monolith> {
   for (const { prefix } of MICROSERVICES) {
     process.env[`${prefix}_TRANSPORT`] = 'local';
   }
-  assertGatewayAuthSecret();
+  assertGatewayAuthSecret('apps/monolith/.env');
 
   const microservices: INestMicroservice[] = [];
   const closeMicroservices = async () => {
-    for (const ms of microservices.reverse()) await ms.close();
+    for (const ms of [...microservices].reverse()) await ms.close();
   };
 
   try {
@@ -71,8 +71,11 @@ export async function startMonolith(): Promise<Monolith> {
     return {
       app,
       close: async () => {
-        await app.close();
-        await closeMicroservices();
+        try {
+          await app.close();
+        } finally {
+          await closeMicroservices();
+        }
       },
     };
   } catch (err) {

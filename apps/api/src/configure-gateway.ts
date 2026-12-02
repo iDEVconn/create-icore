@@ -8,11 +8,12 @@ import pkg from '@icore/package.json';
 
 /**
  * Fail fast when the gateway proxies an auth MS without an AUTH_TCP_SECRET in
- * production (the auth=none variant has no GATEWAY auth entry, so it is skipped).
+ * production (the auth=none variant has no GATEWAY auth entry, so it is skipped). `envPath` is
+ * the file the error tells the operator to fix: the host's own env file.
  */
-export function assertGatewayAuthSecret(): void {
+export function assertGatewayAuthSecret(envPath = 'apps/api/.env'): void {
   if (GATEWAY_SERVICES.some((s) => s.name === 'auth')) {
-    assertAuthTcpSecret('gateway', 'apps/api/.env');
+    assertAuthTcpSecret('gateway', envPath);
   }
 }
 
