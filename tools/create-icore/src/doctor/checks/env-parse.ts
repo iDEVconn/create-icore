@@ -61,5 +61,6 @@ export async function readEnv(dir: string): Promise<Map<string, string> | null> 
 }
 
 export function isPlaceholder(value: string): boolean {
-  return /<[^>]+>/.test(value);
+  // `eyJ...` is a truncated JWT; `\n...\n` is the elided body of a PEM private key.
+  return /<[^>]+>/.test(value) || value === 'eyJ...' || value.includes('\\n...\\n');
 }

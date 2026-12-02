@@ -1,3 +1,4 @@
+import { needsCredentials } from './credential-hints.js';
 import { hostedServices, isMonolith, pmRun, type CreateIcoreOptions } from './options.js';
 
 /**
@@ -47,9 +48,9 @@ export function nextSteps(opts: CreateIcoreOptions): string[] {
   lines.push(
     opts.ui === 'none' ? `  open http://localhost:3001/api/docs` : `  open http://localhost:4200`,
   );
-  if (opts.authProvider === 'supabase' || opts.authProvider === 'firebase') {
-    const envFile = isMonolith(opts) ? 'apps/monolith/.env' : 'apps/microservices/auth/.env';
-    lines.push(`  edit ${envFile} to plug in real ${opts.authProvider} creds`);
+  if (needsCredentials(opts)) {
+    lines.push('  fill in the credentials listed in docs/SETUP.md');
+    lines.push(`  npx @idevconn/create-icore doctor   # lists what is still empty`);
   }
   return lines;
 }
