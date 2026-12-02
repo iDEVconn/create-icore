@@ -10,6 +10,21 @@
 4. In another terminal: `yarn nx vite:dev client-shadcn` (or `client-antd` / `client-mui`).
 5. Verify the gateway: `curl http://localhost:3001/api/docs` — Swagger UI loads (only outside production; see `should-enable-swagger.ts`).
 
+## No external account: `--local`
+
+`create-icore my-app --local` (or the first wizard question) picks postgres auth + db and MinIO
+uploads, so nothing needs a Supabase/Firebase account. The generated env files match this
+compose file: `POSTGRES_URL=postgresql://icore:icore@localhost:5432/icore`, `MINIO_SECRET_KEY` =
+the compose MinIO password default, a random `JWT_SECRET`. Next steps print the line to run, e.g.
+
+```bash
+docker compose up -d postgres redis minio minio-bucket   # services on 127.0.0.1: 5432, 6379, 9000/9001
+yarn dev
+```
+
+`minio-bucket` is a one-shot service that creates `MINIO_BUCKET` (the storage strategy never
+does). Redis backs the BFF session unless `--session=memory`; `yarn dev` does not start it.
+
 ## Transport vs. Redis
 
 Redis is in the stack whenever sessions live in it (`--session=redis`, the default): the gateway's BFF session store (`SESSION_REDIS_URL`, see `bff-session-auth-migration.md`) refuses to boot without it. With `--session=memory` the generator removes the Redis service, volume and every `depends_on: redis` and gives the gateway `SESSION_STORE: memory` + `SESSION_STORE_ALLOW_MEMORY: 'true'` — unless `--jobs=bullmq` or `--transport=redis` still need Redis, in which case it stays. The transport decides how gateway ↔ MS talk:

@@ -7,6 +7,9 @@ import {
   writeClientEnv,
   writeGatewayEnv,
   writeUploadEnv,
+  writeAuthEnv,
+  writeRootEnv,
+  LOCAL_POSTGRES_URL,
   writeNotesEnv,
   pruneRootProviderDeps,
 } from '../scaffold-env.js';
@@ -253,5 +256,71 @@ describe('pruneRootProviderDeps — Cloudflare R2 AWS SDK', () => {
     expect(pkg.dependencies['@aws-sdk/client-s3']).toBe('^3.1153.0');
     expect(pkg.dependencies['@aws-sdk/s3-request-presigner']).toBe('^3.1153.0');
     expect(pkg.dependencies).not.toHaveProperty('minio');
+  });
+});
+
+describe('local credentials match docker-compose.yml', () => {
+  const opts = {
+    authProvider: 'postgres',
+    dbProvider: 'postgres',
+    upload: 'minio',
+    transport: 'tcp',
+  } as CreateIcoreOptions;
+
+  async function fx(): Promise<string> {
+    const dir = await mkdtemp(join(tmpdir(), 'icore-local-env-'));
+    await mkdir(join(dir, 'apps/microservices/auth'), { recursive: true });
+    await mkdir(join(dir, 'apps/microservices/upload'), { recursive: true });
+    await writeFile(
+      join(dir, 'apps/microservices/auth/.env.example'),
+      'AUTH_PROVIDER=supabase\nAUTH_TRANSPORT=tcp\n',
+    );
+    await writeFile(
+      join(dir, 'apps/microservices/upload/.env.example'),
+      'STORAGE_PROVIDER=supabase\nUPLOAD_TRANSPORT=tcp\nMINIO_ACCESS_KEY=icore\nMINIO_SECRET_KEY=<change-me>\n',
+    );
+    return dir;
+  }
+
+  it('POSTGRES_URL uses the compose postgres user, password and database', async () => {
+    const compose = await readFile(join(repoRoot, 'docker-compose.yml'), 'utf8');
+    expect(compose).toContain('POSTGRES_USER: ${POSTGRES_USER:-icore}');
+    expect(compose).toContain('POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-icore}');
+    expect(compose).toContain('POSTGRES_DB: ${POSTGRES_DB:-icore}');
+    expect(LOCAL_POSTGRES_URL).toBe('postgresql://icore:icore@localhost:5432/icore');
+    const dir = await fx();
+    await writeAuthEnv(dir, opts);
+    await writeRootEnv(dir, opts);
+    const auth = await readFile(join(dir, 'apps/microservices/auth/.env'), 'utf8');
+    const root = await readFile(join(dir, '.env'), 'utf8');
+    expect(auth).toContain(`POSTGRES_URL=${LOCAL_POSTGRES_URL}`);
+    expect(root).toContain(`POSTGRES_URL=${LOCAL_POSTGRES_URL}`);
+  });
+
+  it('JWT_SECRET is random per scaffold, not the shared placeholder', async () => {
+    const read = async () => {
+      const dir = await fx();
+      await writeAuthEnv(dir, opts);
+      const env = await readFile(join(dir, 'apps/microservices/auth/.env'), 'utf8');
+      return /^JWT_SECRET=(.*)$/m.exec(env)?.[1] ?? '';
+    };
+    const [a, b] = [await read(), await read()];
+    expect(a).toMatch(/^[0-9a-f]{64}$/);
+    expect(a).not.toBe(b);
+  });
+
+  it('MINIO_SECRET_KEY equals the compose minio root password default', async () => {
+    const compose = await readFile(join(repoRoot, 'docker-compose.yml'), 'utf8');
+    expect(compose).toContain('MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-change-me-minio}');
+    const dir = await fx();
+    await writeUploadEnv(dir, opts);
+    const env = await readFile(join(dir, 'apps/microservices/upload/.env'), 'utf8');
+    expect(env).toMatch(/^MINIO_SECRET_KEY=change-me-minio$/m);
+  });
+
+  it('compose publishes the MinIO S3 port to the host and creates the bucket', async () => {
+    const compose = await readFile(join(repoRoot, 'docker-compose.yml'), 'utf8');
+    expect(compose).toContain("'127.0.0.1:9000:9000'");
+    expect(compose).toMatch(/minio-bucket:[\s\S]*mc mb --ignore-existing/);
   });
 });
