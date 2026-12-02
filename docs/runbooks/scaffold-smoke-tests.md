@@ -110,7 +110,7 @@ gateway port exactly as for the split project (login probe: auth + `--session=me
 - Nightly: `monolith-supabase-memory-shadcn` in `scaffold-smoke-matrix.yml`.
 - Local install run without ports (build, lint, tests, doctor):
   `node tools/create-icore/scripts/smoke-scaffold.mjs --architecture=monolith --auth=supabase --db=supabase --upload=none --session=memory --pm=yarn --mode=install`
-- Local boot run (needs ports 3001 and 4001 free): the same command plus `--run --run-seconds=90`.
+- Local boot run (needs only the gateway port 3001 free for a monolith, since auth is in-process; the client port too if `--ui` is not `none`): the same command plus `--run --run-seconds=90`.
 - Manual check, not automated: in a scaffolded monolith project run `yarn dev`, edit a file under
   `apps/microservices/auth/src` and confirm the monolith rebuilds and restarts.
 

@@ -12,7 +12,7 @@ port (3001), instead of up to seven.
 
 Everything the microservices architecture generates is still there (`apps/api`,
 `apps/microservices/*`, their `.env.example` files, compose services). Splitting a service out
-needs no code change.
+is intended to need no code change (not boot-verified).
 
 The option only affects scaffolding. There is no `migrate` entry for existing projects.
 `--host=cloudflare` is untouched (the Worker is already one process).
@@ -43,8 +43,8 @@ of `--transport`. The stored transport is what the services use after a split, s
 ignored: it describes the boundary a split would cross.
 
 `local` is set in code (`apps/monolith/src/start.ts` sets `AUTH_TRANSPORT`, `UPLOAD_TRANSPORT` and
-`NOTES_TRANSPORT` to `local` before creating the modules). No env file says `local`, so no env
-edit is needed to split.
+`NOTES_TRANSPORT` to `local` before creating the modules). No env file says `local`, so splitting
+is intended to need no env edit (not boot-verified, see below).
 
 ## Env model
 
@@ -81,29 +81,33 @@ behaves like the split project and splitting cannot weaken it.
 
 ## Splitting a service out
 
+**Not boot-verified.** Only the existence of the `dev:services` script is tested; the split
+topology was never booted. It is intended to need no code edit.
+
 1. Stop the monolith.
-2. Run `yarn dev:services`: the gateway and each microservice run on their own, read their own
-   `.env`, and use the project's `--transport` (defaults per service are in each
-   `.env.example`). No code or env edit is needed.
+2. Run `yarn dev:services`: the gateway and each microservice are meant to run on their own, read
+   their own `.env` and use the project's `--transport` (defaults per service are in each
+   `.env.example`).
 3. Copy the shared values you changed in `apps/monolith/.env` into the services' `.env` files
    first (`doctor` lists the differing shared keys).
 
-To split only one service while the rest stays in the monolith, the monolith host would have to
-drop that module from `apps/monolith/src/hosted-apps.ts` and set that prefix's `*_TRANSPORT`
-to the real transport. That is a manual edit, not covered by tests and not verified.
+Keeping the monolith while moving only ONE service out is **unsupported and untested** in this
+version: `apps/monolith/src/start.ts` forces `local` for every hosted prefix, so an env edit is
+overridden. It would need a code change in `apps/monolith` (drop the module from `hosted-apps.ts`
+and stop forcing `local` for that prefix).
 
-### Docker Compose
+### Docker Compose (untested)
 
-The generated compose runs the monolith by default (service `monolith`, plus Redis/Postgres as the
-project needs them; `payment`, `jobs` and `ai-orchestrator` are defined without a profile). The
-separate `gateway`, `auth`, `upload` and `notes` services sit behind the profile `services`.
+The generated compose has the service `monolith` (no profile, plus Redis/Postgres as the project
+needs them); `payment`, `jobs` and `ai` are defined without a profile too. The separate `gateway`,
+`auth`, `upload` and `notes` services sit behind the profile `services`.
 
-The gateway and the monolith both publish port 3001, so
-`docker compose --profile services up` on its own collides (it starts both). To split, start the
-services you want by name and leave the monolith out, for example
-`docker compose --profile services up gateway auth upload notes`, or keep the monolith and start
-only the extra service on a port that is free (`docker compose up monolith auth`). Name the
-services explicitly and check the published ports before relying on either form.
+Because the monolith forces `local` in code, a separate `auth` container started next to it would
+sit unused. To run the split topology in compose, do NOT start `monolith`: start the profile
+services by name, for example `docker compose --profile services up gateway auth upload notes`
+(add `notes`/`upload` only if the project has them, and `payment`, `jobs`, `ai` and `redis` as
+needed). `docker compose --profile services up` on its own also starts `monolith` (it has no
+profile), and it collides with `gateway` on port 3001. Neither form was run.
 
 ## Option conflicts
 
@@ -129,6 +133,8 @@ continues.
 - **Hot reload is not verified.** Whether `yarn dev` rebuilds and restarts the monolith when a file
   in `apps/microservices/auth/src` changes has to be checked by hand (see
   [`scaffold-smoke-tests.md`](./scaffold-smoke-tests.md#monolith-legs)).
+- **The split topology is not boot-verified** (`yarn dev:services`, compose profile `services`),
+  and a one-service partial split is unsupported.
 - **cwd must be the project root.** The env paths are `process.cwd()`-relative.
 - Not live-tested on real provider credentials: the smoke runs on the in-memory fakes, like every
   other leg.
