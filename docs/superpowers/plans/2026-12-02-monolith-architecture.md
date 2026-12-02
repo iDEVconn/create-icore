@@ -20,7 +20,7 @@
 - `--transport=local` stays `--host=cloudflare`-only; `--host=cloudflare` with `--architecture=monolith` ignores the architecture and stores `microservices`.
 - Compose in a monolith project runs only `monolith` (plus Redis/Postgres as needed); the gateway and every microservice service sit behind compose profile `services`. The microservices architecture's compose is unchanged.
 - New Nx apps come from `yarn nx g @nx/nest:app`, never a hand-written `project.json`.
-- Do not commit or push inside a subagent; report files and a commit message. Run `npx prettier --write <files>` before every commit. Every PR needs `.changeset/<slug>.md` (`@idevconn/create-icore`: `minor`).
+- Subagents commit locally (one commit per task, message in the task's last step) and never push; the controller pushes and opens the PR. Run `npx prettier --write <files>` before every commit. Every PR needs `.changeset/<slug>.md` (`@idevconn/create-icore`: `minor`).
 - `tools/create-icore/templates/` is a build artifact: after changing anything under `apps/`, `libs/`, `tools/` run `node tools/create-icore/scripts/snapshot-templates.mjs` before the generator tests, and update golden fixtures only when a file list really changes.
 
 ## Review Focus
