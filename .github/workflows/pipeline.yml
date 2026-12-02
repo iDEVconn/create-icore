@@ -43,7 +43,7 @@ jobs:
           DOCKER_IMAGES=$(PROJECTS_JSON="$PROJECTS" python3 -c "
           import json, os
           projects = json.loads(os.environ['PROJECTS_JSON'])
-          mapping = {'api': 'gateway', 'auth': 'ms-auth', 'upload': 'ms-upload', 'jobs': 'ms-jobs', 'payment': 'ms-payment', 'ai-orchestrator': 'ms-ai'}
+          mapping = {'api': 'gateway', 'auth': 'ms-auth', 'upload': 'ms-upload', 'jobs': 'ms-jobs', 'payment': 'ms-payment', 'ai-orchestrator': 'ms-ai', 'monolith': 'monolith'}
           print(json.dumps([mapping[p] for p in projects if p in mapping]))
           ")
 

@@ -591,3 +591,98 @@ export async function rewriteComposeSession(
   }
   await writeFile(composePath, compose);
 }
+
+/** Compose services the monolith hosts in process (`notes` has no compose service today). */
+const HOSTED_COMPOSE_SERVICES = ['auth', 'upload', 'notes'];
+/** An env line (or a broker-transport hint comment) for a service the monolith hosts. */
+const HOSTED_ENV_LINE = /^ {6}(?:# )?(?:AUTH|UPLOAD|NOTES)_/;
+
+const composeBlock = (compose: string, service: string): string | undefined =>
+  new RegExp(
+    `\\n {2}${service}:\\n[\\s\\S]+?(?=\\n {2}[\\w-]+:|\\n {2}#|\\nnetworks:|\\nvolumes:)`,
+  ).exec(compose)?.[0];
+
+/** The lines (6+ spaces deep) under a service block's 4-space `key:`. */
+function composeSection(block: string | undefined, key: string): string[] {
+  if (!block) return [];
+  const out: string[] = [];
+  let inside = false;
+  for (const line of block.split('\n')) {
+    if (/^ {4}\S/.test(line)) inside = line === `    ${key}:`;
+    else if (inside && /^ {6}/.test(line)) out.push(line);
+  }
+  return out;
+}
+
+/**
+ * --architecture=monolith (owner decision): compose runs ONE app container by default, the
+ * `monolith` service (Dockerfile.monolith), next to postgres/redis/minio. The gateway and the
+ * services the monolith hosts (auth, upload, notes) stay defined but sit behind compose profile
+ * `services`, so splitting a service out is a profile switch, not a file edit. payment, jobs and
+ * ai are separate processes in a monolith too (the monolith calls them over their transport), so
+ * they get NO profile: hiding them would leave the default monolith without its features.
+ *
+ * The monolith takes the gateway's environment minus the hosted services' transport entries (the
+ * monolith host sets those to `local` in code), plus the hosted services' own compose env (the
+ * in-network minio address). It depends on what the gateway depends on minus the hosted services;
+ * on redis only while its env still points at Redis (session store, BullMQ board).
+ * Run AFTER rewriteComposeTransport, rewriteComposeSession and the strip passes.
+ */
+export async function rewriteComposeArchitecture(
+  targetDir: string,
+  opts: CreateIcoreOptions,
+): Promise<void> {
+  if (!isMonolith(opts)) return;
+  const composePath = join(targetDir, 'docker-compose.yml');
+  let compose: string;
+  try {
+    compose = await readFile(composePath, 'utf8');
+  } catch {
+    return;
+  }
+  const gateway = composeBlock(compose, 'gateway');
+  if (!gateway) return;
+
+  const env = [
+    ...composeSection(gateway, 'environment'),
+    ...HOSTED_COMPOSE_SERVICES.flatMap((s) =>
+      composeSection(composeBlock(compose, s), 'environment'),
+    ),
+  ].filter((line) => !HOSTED_ENV_LINE.test(line));
+  const usesRedis = env.some((line) => /^ {6}[A-Z_]+: redis:\/\/redis[:/]/.test(line));
+
+  const deps: string[] = [];
+  const gatewayDeps = composeSection(gateway, 'depends_on');
+  for (let i = 0; i < gatewayDeps.length; i++) {
+    const name = /^ {6}([\w-]+):$/.exec(gatewayDeps[i])?.[1];
+    if (!name) continue;
+    if (HOSTED_COMPOSE_SERVICES.includes(name) || (name === 'redis' && !usesRedis)) continue;
+    deps.push(gatewayDeps[i], gatewayDeps[i + 1]);
+  }
+
+  const monolith = [
+    '  # The default app container: the gateway with auth/upload/notes in one process',
+    '  # (apps/monolith). The split-out gateway and services are under profile `services`;',
+    '  # the gateway publishes the same port 3001, so run it or the monolith, not both.',
+    '  monolith:',
+    '    build:',
+    '      context: .',
+    '      dockerfile: Dockerfile.monolith',
+    '    env_file: .env.docker',
+    ...(env.length ? ['    environment:', ...env] : []),
+    '    ports:',
+    "      - '3001:3001'",
+    ...(deps.length ? ['    depends_on:', ...deps] : []),
+    '    networks: [icore]',
+    '    restart: unless-stopped',
+  ].join('\n');
+
+  for (const service of ['gateway', ...HOSTED_COMPOSE_SERVICES]) {
+    compose = compose.replace(
+      new RegExp(`\\n {2}${service}:\\n`),
+      `\n  ${service}:\n    profiles: [services]\n`,
+    );
+  }
+  compose = compose.replace(/\nnetworks:/, `\n${monolith}\n\nnetworks:`);
+  await writeFile(composePath, compose);
+}

@@ -38,6 +38,7 @@ const PATHS_TO_COPY = [
   'Dockerfile.ms-jobs',
   'Dockerfile.ms-payment',
   'Dockerfile.ms-ai',
+  'Dockerfile.monolith',
   'Dockerfile.client',
   'nginx.client.conf',
   'docker-compose.yml',

@@ -276,8 +276,9 @@ export const MANIFEST = {
     },
     monolith: {
       // The Node host that runs the gateway and the microservices in one process; only
-      // `--architecture=monolith` ships it. Everything it imports is shipped by other units.
-      libDirs: ['apps/monolith'],
+      // `--architecture=monolith` ships it (and its image). Everything it imports is shipped by
+      // other units.
+      libDirs: ['apps/monolith', 'Dockerfile.monolith'],
       deps: {},
       tsPaths: {},
     },

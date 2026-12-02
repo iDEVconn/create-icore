@@ -14,6 +14,7 @@ AGENTS.md
 CLAUDE.md
 Dockerfile.client
 Dockerfile.gateway
+Dockerfile.monolith
 Dockerfile.ms-auth
 README.md
 apps/api/.env
