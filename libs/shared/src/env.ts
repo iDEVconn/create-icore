@@ -48,19 +48,31 @@ export function formatEnvBanner(opts: {
   return `\n${top}\n${body}\n${bot}`;
 }
 
+function originHasPort(origin: string): boolean {
+  try {
+    return new URL(origin).port !== '';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Returns a boxed startup info banner listing every MS the gateway will
  * connect to, reading the current transport env vars.
  */
 export function formatGatewayBanner(opts: {
   port: number;
+  /** `API_ORIGIN`: with or without a port (compose sets `http://localhost:3001`). */
   origin: string;
   services: Array<{ name: string; prefix: string }>;
+  /** Show the Swagger line; pass false where Swagger is off (production). Default true. */
+  swagger?: boolean;
 }): string {
-  const { port, origin, services } = opts;
+  const { port, origin, services, swagger = true } = opts;
   const lines: string[] = [];
-  lines.push(`Gateway listening on  ${origin}:${port}/api`);
-  lines.push(`Swagger UI            ${origin}:${port}/api/docs`);
+  const base = originHasPort(origin) ? origin.replace(/\/+$/, '') : `${origin}:${port}`;
+  lines.push(`Gateway listening on  ${base}/api`);
+  if (swagger) lines.push(`Swagger UI            ${base}/api/docs`);
   lines.push('');
   lines.push('Microservice transports:');
   for (const { name, prefix } of services) {

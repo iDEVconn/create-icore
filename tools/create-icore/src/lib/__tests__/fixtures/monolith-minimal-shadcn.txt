@@ -228,6 +228,7 @@ libs/shared/project.json
 libs/shared/src/__tests__/assert-auth-tcp-secret.unit.test.ts
 libs/shared/src/__tests__/bootstrap.unit.test.ts
 libs/shared/src/__tests__/cross-boundary.unit.test.ts
+libs/shared/src/__tests__/format-gateway-banner.unit.test.ts
 libs/shared/src/__tests__/local-transport.e2e.unit.test.ts
 libs/shared/src/__tests__/local-transport.unit.test.ts
 libs/shared/src/__tests__/transport.unit.test.ts

@@ -101,20 +101,21 @@ version: `apps/monolith/src/start.ts` forces `local` for every hosted prefix, so
 overridden. It would need a code change in `apps/monolith` (drop the module from `hosted-apps.ts`
 and stop forcing `local` for that prefix).
 
-### Docker Compose (untested)
+### Docker Compose
 
 The generated compose has the service `monolith` (no profile, plus Redis/Postgres as the project
-needs them). The separate `gateway`, `auth` and `upload` services sit behind the profile
-`services`. `notes` has no compose service at all (neither layout runs it as its own container).
+needs them). The separate `gateway`, `auth`, `upload` and `notes` services sit behind the profile
+`services`.
 `payment`, `jobs` and `ai` are not hosted by the monolith: they keep their own services, without
 a profile.
 
 Because the monolith forces `local` in code, a separate `auth` container started next to it would
 sit unused. To run the split topology in compose, do NOT start `monolith`: start the services by
-name, for example `docker compose --profile services up gateway auth upload` (name `upload` only
-if the project has it; also name `payment`, `jobs`, `ai` and `redis` when the project has them,
+name, for example `docker compose --profile services up gateway auth upload notes` (name `upload` and `notes` only
+if the project has them; also name `payment`, `jobs`, `ai` and `redis` when the project has them,
 since a named `up` starts only the services it lists and their dependencies). `docker compose --profile services up` on its own also starts `monolith` (it has no
-profile), and it collides with `gateway` on port 3001. Neither form was run.
+profile), and it collides with `gateway` on port 3001. The named form was run on 2026-12-02 (see Known limits); the
+bare `--profile services up` was not.
 
 ## Option conflicts
 
@@ -138,16 +139,20 @@ continues.
   scaffolded project), and the image answered a login for an unknown user with 401
   `invalid_credentials` under `NODE_ENV=development`. With `NODE_ENV=production` (the image default)
   it refuses to start without `AUTH_TCP_SECRET` and without real provider credentials, as designed.
-  The compose layout and the compose split commands above were generated and unit-tested but never
-  started.
+  On a scaffolded project (supabase auth, `--session=memory`, placeholder provider keys) on
+  2026-12-02, `docker compose up -d --build monolith` started and answered a login through the
+  `local` transport with 503 `auth_provider_unavailable` (placeholder keys); the split
+  `docker compose --profile services up -d gateway auth notes` (on an `--upload=none` project)
+  started and answered the same through TCP. Only those flows were run: no real provider, and
+  the `upload` container was never started.
 - **No hot reload, in either layout.** `NX_DAEMON=false` is a project rule, and without the daemon
   `@nx/js:node` serve prints "Node process will not restart automatically after file changes". On
   2026-12-02 editing `apps/microservices/auth/src/app/auth.controller.ts` under `yarn dev` did not
   rebuild or restart the monolith; `yarn dev:services` prints the same message for `api`, `auth` and
   `notes`. Restart `yarn dev` after an edit. This is the existing behaviour of the generated
   projects, not something the monolith adds.
-- **The split topology** (`yarn dev:services`) was booted by hand once, see above; compose profile
-  `services` was not, and a one-service partial split is unsupported.
+- **The split topology** (`yarn dev:services`) was booted by hand once, see above, and so was the compose profile
+  `services` (Known limits, Docker); a one-service partial split is unsupported.
 - **cwd must be the project root.** The env paths are `process.cwd()`-relative.
 - Not live-tested on real provider credentials: the smoke runs on the in-memory fakes, like every
   other leg.

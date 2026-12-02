@@ -76,6 +76,20 @@ services:
     networks: [icore]
     restart: unless-stopped
 
+  notes:
+    build:
+      context: .
+      dockerfile: Dockerfile.ms-notes
+    env_file: .env.docker
+    environment:
+      NOTES_TRANSPORT: redis
+      NOTES_REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks: [icore]
+    restart: unless-stopped
+
   jobs:
     build:
       context: .
@@ -124,6 +138,8 @@ services:
       AUTH_REDIS_URL: redis://redis:6379
       UPLOAD_TRANSPORT: redis
       UPLOAD_REDIS_URL: redis://redis:6379
+      NOTES_TRANSPORT: redis
+      NOTES_REDIS_URL: redis://redis:6379
       JOBS_REDIS_URL: redis://redis:6379
       # BFF session store — separate concern from the transport URLs above
       # (see docs/runbooks/bff-session-auth-migration.md). The gateway
@@ -144,6 +160,8 @@ services:
       auth:
         condition: service_started
       upload:
+        condition: service_started
+      notes:
         condition: service_started
       jobs:
         condition: service_started

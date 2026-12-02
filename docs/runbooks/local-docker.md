@@ -25,10 +25,11 @@ No broker service ships in compose — for nats/mqtt/rmq/kafka add one yourself.
 ## Layout
 
 ```
-docker-compose.yml          ← orchestrates postgres, redis, auth, upload, jobs, payment, ai, gateway
+docker-compose.yml          ← orchestrates postgres, redis, auth, upload, notes, jobs, payment, ai, gateway
 Dockerfile.gateway          ← apps/api build → Node 24 alpine runtime
 Dockerfile.ms-auth          ← apps/microservices/auth
 Dockerfile.ms-upload        ← apps/microservices/upload
+Dockerfile.ms-notes         ← apps/microservices/notes (the gateway needs its NOTES_* transport, so compose runs it)
 Dockerfile.ms-jobs          ← apps/microservices/jobs
 Dockerfile.ms-payment       ← apps/microservices/payment (not yet copied into scaffolded projects — tracked gap)
 Dockerfile.ms-ai            ← apps/microservices/ai-orchestrator
