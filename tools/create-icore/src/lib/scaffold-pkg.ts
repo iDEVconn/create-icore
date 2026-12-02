@@ -1,6 +1,6 @@
 import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { architectureOf, hostOf, pmRun } from './options.js';
+import { hostedServices, isMonolith, pmRun } from './options.js';
 import { authEmailNotice } from './auth-email-notice.js';
 import type { CreateIcoreOptions } from './options.js';
 
@@ -150,11 +150,8 @@ export async function writeAiFiles(targetDir: string, opts: CreateIcoreOptions):
 
   // Monolith: auth, upload and notes run inside apps/monolith; payment, jobs and ai-orchestrator
   // stay separate processes. Default projects keep their text byte-identical.
-  const mono = architectureOf(opts) === 'monolith' && hostOf(opts) !== 'cloudflare';
-  const hosted: string[] = [];
-  if (opts.authProvider !== 'none') hosted.push('auth');
-  if (opts.upload !== 'none') hosted.push('upload');
-  if (opts.example !== 'none') hosted.push('notes');
+  const mono = isMonolith(opts);
+  const hosted = hostedServices(opts).map((s) => s.name);
   const hostedList = hosted.join(', ');
   const separate: string[] = [];
   if (opts.payment !== 'none') separate.push('payment');

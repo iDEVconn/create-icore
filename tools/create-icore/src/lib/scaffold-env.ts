@@ -1,6 +1,6 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { architectureOf, hostOf, type CreateIcoreOptions } from './options.js';
+import { hostedServices, isMonolith, type CreateIcoreOptions } from './options.js';
 
 // Injected at build time by tsup (see tsup.config.ts define block).
 declare const ICORE_OWN_VERSION: string;
@@ -240,10 +240,6 @@ export async function rewriteRootPackageJson(
   await writeFile(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
 }
 
-function isMonolith(opts: CreateIcoreOptions): boolean {
-  return architectureOf(opts) === 'monolith' && hostOf(opts) !== 'cloudflare';
-}
-
 /** Nx projects `dev` serves in a monolith project: the host, the client, the separate services. */
 function monolithDevProjects(opts: CreateIcoreOptions): string[] {
   const projects = ['monolith'];
@@ -435,11 +431,7 @@ const MONOLITH_ENV_HEADER = `# One env file for the monolith process: the gatewa
  */
 export async function writeMonolithEnv(targetDir: string, opts: CreateIcoreOptions): Promise<void> {
   if (!isMonolith(opts)) return;
-  const hosted = [
-    { prefix: 'AUTH', name: 'auth', on: opts.authProvider !== 'none' },
-    { prefix: 'UPLOAD', name: 'upload', on: opts.upload !== 'none' },
-    { prefix: 'NOTES', name: 'notes', on: opts.example !== 'none' },
-  ].filter((s) => s.on);
+  const hosted = hostedServices(opts);
   const tokens = Object.values(TRANSPORT_ENV_TOKEN).join('|');
   const hostedTransport = new RegExp(
     `^(# )?(${hosted.map((s) => s.prefix).join('|')})_(TRANSPORT|HOST|PORT|(${tokens})_[A-Z0-9_]*)=`,
@@ -593,11 +585,6 @@ export async function rewriteComposeSession(
   await writeFile(composePath, compose);
 }
 
-/** Compose services the monolith hosts in process (`notes` has its own compose service too). */
-const HOSTED_COMPOSE_SERVICES = ['auth', 'upload', 'notes'];
-/** An env line (or a broker-transport hint comment) for a service the monolith hosts. */
-const HOSTED_ENV_LINE = /^ {6}(?:# )?(?:AUTH|UPLOAD|NOTES)_/;
-
 const composeBlock = (compose: string, service: string): string | undefined =>
   new RegExp(
     `\\n {2}${service}:\\n[\\s\\S]+?(?=\\n {2}[\\w-]+:|\\n {2}#|\\nnetworks:|\\nvolumes:)`,
@@ -643,13 +630,16 @@ export async function rewriteComposeArchitecture(
   }
   const gateway = composeBlock(compose, 'gateway');
   if (!gateway) return;
+  // Compose services the monolith hosts in process, and the env lines (or broker-transport hint
+  // comments) that belong to them.
+  const hosted = hostedServices(opts);
+  const hostedNames = hosted.map((s) => s.name);
+  const hostedEnvLine = new RegExp(`^ {6}(?:# )?(?:${hosted.map((s) => s.prefix).join('|')})_`);
 
   const env = [
     ...composeSection(gateway, 'environment'),
-    ...HOSTED_COMPOSE_SERVICES.flatMap((s) =>
-      composeSection(composeBlock(compose, s), 'environment'),
-    ),
-  ].filter((line) => !HOSTED_ENV_LINE.test(line));
+    ...hostedNames.flatMap((s) => composeSection(composeBlock(compose, s), 'environment')),
+  ].filter((line) => !hostedEnvLine.test(line));
   const usesRedis = env.some((line) => /^ {6}[A-Z_]+: redis:\/\/redis[:/]/.test(line));
 
   const deps: string[] = [];
@@ -658,7 +648,7 @@ export async function rewriteComposeArchitecture(
     const name = /^ {6}([\w-]+):$/.exec(line)?.[1];
     const condition = gatewayDeps[i + 1];
     if (!name || condition === undefined) return;
-    if (HOSTED_COMPOSE_SERVICES.includes(name) || (name === 'redis' && !usesRedis)) return;
+    if (hostedNames.includes(name) || (name === 'redis' && !usesRedis)) return;
     deps.push(line, condition);
   });
 
@@ -679,7 +669,7 @@ export async function rewriteComposeArchitecture(
     '    restart: unless-stopped',
   ].join('\n');
 
-  for (const service of ['gateway', ...HOSTED_COMPOSE_SERVICES]) {
+  for (const service of ['gateway', ...hostedNames]) {
     compose = compose.replace(
       new RegExp(`\\n {2}${service}:\\n`),
       `\n  ${service}:\n    profiles: [services]\n`,

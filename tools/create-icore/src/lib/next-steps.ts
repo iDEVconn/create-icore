@@ -1,4 +1,4 @@
-import { architectureOf, hostOf, pmRun, type CreateIcoreOptions } from './options.js';
+import { hostedServices, isMonolith, pmRun, type CreateIcoreOptions } from './options.js';
 
 /**
  * The gateway's env file: in a monolith `apps/monolith/.env` is loaded first and wins over the
@@ -8,20 +8,13 @@ export function gatewayEnvFileOf(opts: CreateIcoreOptions): string {
   return isMonolith(opts) ? 'apps/monolith/.env' : 'apps/api/.env';
 }
 
-function isMonolith(opts: CreateIcoreOptions): boolean {
-  return architectureOf(opts) === 'monolith' && hostOf(opts) !== 'cloudflare';
-}
-
 /** The "Next:" lines the CLI prints after a successful scaffold (after `Next:`). */
 export function nextSteps(opts: CreateIcoreOptions): string[] {
   const lines = [`  cd ${opts.projectName}`];
   if (!opts.install) lines.push(`  ${opts.packageManager} install`);
   const dev = pmRun(opts.packageManager, 'dev');
   if (isMonolith(opts)) {
-    const hosted = ['gateway'];
-    if (opts.authProvider !== 'none') hosted.push('auth');
-    if (opts.upload !== 'none') hosted.push('upload');
-    if (opts.example !== 'none') hosted.push('notes');
+    const hosted = ['gateway', ...hostedServices(opts).map((s) => s.name)];
     const others: string[] = [];
     if (opts.payment !== 'none') others.push('payment MS');
     if (opts.jobs !== 'none') others.push('jobs');

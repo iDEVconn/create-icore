@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { architectureOf, hostOf, type CreateIcoreOptions } from '../lib/options.js';
+import { hostedServices, hostOf, isMonolith, type CreateIcoreOptions } from '../lib/options.js';
 
 /** Which hosted features this project has (mirrors what the generator keeps on disk). */
 function features(opts: CreateIcoreOptions) {
@@ -70,18 +70,15 @@ export const MICROSERVICES: { prefix: string; module: Type<unknown> }[] = [
  * for the chosen features only (a pruned service's module must not be imported).
  */
 export function renderMonolithHostedApps(opts: CreateIcoreOptions): string {
-  const f = features(opts);
   const imports: string[] = [];
   const services: string[] = [];
-  const add = (prefix: string, alias: string, dir: string) => {
+  for (const { name, prefix } of hostedServices(opts)) {
+    const alias = `${name[0]?.toUpperCase()}${name.slice(1)}MsModule`;
     imports.push(
-      `import { AppModule as ${alias} } from '../../microservices/${dir}/src/app/app.module';`,
+      `import { AppModule as ${alias} } from '../../microservices/${name}/src/app/app.module';`,
     );
     services.push(`{ prefix: '${prefix}', module: ${alias} }`);
-  };
-  if (f.auth) add('AUTH', 'AuthMsModule', 'auth');
-  if (f.upload) add('UPLOAD', 'UploadMsModule', 'upload');
-  if (f.notes) add('NOTES', 'NotesMsModule', 'notes');
+  }
   return `// The monolith hosts these microservices' own modules in the gateway's process. This is the ONLY
 // file that imports a microservice's source; \`create-icore\` rewrites it for a project with fewer
 // features. \`start.ts\` reads the list and never names a service itself.
@@ -100,7 +97,7 @@ export async function writeMonolithWiring(
   targetDir: string,
   opts: CreateIcoreOptions,
 ): Promise<void> {
-  if (architectureOf(opts) !== 'monolith' || hostOf(opts) === 'cloudflare') return;
+  if (!isMonolith(opts)) return;
   await writeFile(
     join(targetDir, 'apps/monolith/src/hosted-apps.ts'),
     renderMonolithHostedApps(opts),

@@ -25,6 +25,8 @@ apps/api/blueprint.json
 apps/api/eslint.config.mjs
 apps/api/package.json
 apps/api/project.json
+apps/api/src/__tests__/assert-gateway-auth-secret.unit.test.ts
+apps/api/src/__tests__/configure-gateway-cookies.unit.test.ts
 apps/api/src/__tests__/configure-gateway.unit.test.ts
 apps/api/src/__tests__/should-enable-swagger.unit.test.ts
 apps/api/src/app/abilities/__tests__/ability.guard.unit.test.ts

@@ -186,6 +186,28 @@ export function hostOf(opts: Pick<CreateIcoreOptions, 'host'>): HostKind {
   return opts.host ?? 'node';
 }
 
+/** True when the project gets `apps/monolith` (a Worker is already one process, so never there). */
+export function isMonolith(opts: Pick<CreateIcoreOptions, 'architecture' | 'host'>): boolean {
+  return architectureOf(opts) === 'monolith' && hostOf(opts) !== 'cloudflare';
+}
+
+/**
+ * The microservices `apps/monolith` runs in its own process, for the chosen features: the single
+ * source of truth for the hosted/separate split (payment, jobs and ai-orchestrator always stay
+ * separate processes). `name` is the compose service and the `apps/microservices/<name>` dir.
+ */
+export function hostedServices(
+  opts: Pick<CreateIcoreOptions, 'authProvider' | 'upload' | 'example'>,
+): { name: string; prefix: string }[] {
+  return [
+    { name: 'auth', prefix: 'AUTH', on: opts.authProvider !== 'none' },
+    { name: 'upload', prefix: 'UPLOAD', on: opts.upload !== 'none' },
+    { name: 'notes', prefix: 'NOTES', on: opts.example !== 'none' },
+  ]
+    .filter((s) => s.on)
+    .map(({ name, prefix }) => ({ name, prefix }));
+}
+
 export interface CreateIcoreOptions {
   projectName: string;
   /** Where the project runs: Node processes (default) or one Cloudflare Worker. */
