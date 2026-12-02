@@ -60,8 +60,10 @@ Reading the table:
   Once that leg has passed on `main` the value moves to Tier 1; this page is not updated
   automatically. `Dockerfile.monolith` is built by the `docker-build` job of `pipeline.yml`, which
   runs only on pushes to `main` and PRs into `main`, so its first CI build is the `dev` → `main`
-  promotion; it has not been built locally either. Before promoting, run one
-  `docker build -f Dockerfile.monolith .` on a scaffolded monolith project.
+  promotion. A local `docker build -f Dockerfile.monolith .` on the repo succeeded on 2026-12-02 and
+  the image answered a login with 401 under `NODE_ENV=development`; it was not built on a
+  scaffolded project. A boot smoke with `--run` for a monolith passed once by hand
+  (`--session=memory`, login probe included).
 - The login probe (register, login, session, wrong password) runs on `--session=memory` legs with
   auth. The GraphQL probe runs on `--api=graphql|both` legs.
 

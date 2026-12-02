@@ -12,7 +12,7 @@ port (3001), instead of up to seven.
 
 Everything the microservices architecture generates is still there (`apps/api`,
 `apps/microservices/*`, their `.env.example` files, compose services). Splitting a service out
-is intended to need no code change (not boot-verified).
+needs no code change (the split layout was booted by hand once, see Known limits).
 
 The option only affects scaffolding. There is no `migrate` entry for existing projects.
 `--host=cloudflare` is untouched (the Worker is already one process).
@@ -44,7 +44,7 @@ ignored: it describes the boundary a split would cross.
 
 `local` is set in code (`apps/monolith/src/start.ts` sets `AUTH_TRANSPORT`, `UPLOAD_TRANSPORT` and
 `NOTES_TRANSPORT` to `local` before creating the modules). No env file says `local`, so splitting
-is intended to need no env edit (not boot-verified, see below).
+needs no env edit (the split layout was booted by hand once, see below).
 
 ## Env model
 
@@ -82,8 +82,12 @@ behaves like the split project and splitting cannot weaken it.
 
 ## Splitting a service out
 
-**Not boot-verified.** Only the existence of the `dev:services` script is tested; the split
-topology was never booted. It is intended to need no code edit.
+**Booted by hand once, not covered by CI.** On 2026-12-02 a scaffolded monolith project
+(`--auth=supabase --db=supabase --upload=none --example=notes --ui=none --session=memory`, yarn)
+was installed and `yarn dev:services` started `apps/api`, the auth and notes services on tcp
+(4001, 4004) and the gateway on 3001; a login for an unknown user answered 401
+`invalid_credentials`. The gateway starts before the auth service, so the very first request can
+answer 500 for a few seconds until the auth service listens. No CI job runs this layout.
 
 1. Stop the monolith.
 2. Run `yarn dev:services`: the gateway and each microservice are meant to run on their own, read
@@ -130,14 +134,20 @@ continues.
 
 ## Known limits
 
-- **Not live-tested on a Docker build.** `Dockerfile.monolith` and the compose layout were
-  generated and unit-tested but `docker build` was not run (the daemon was unavailable while this
-  was written).
-- **Hot reload is not verified.** Whether `yarn dev` rebuilds and restarts the monolith when a file
-  in `apps/microservices/auth/src` changes has to be checked by hand (see
-  [`scaffold-smoke-tests.md`](./scaffold-smoke-tests.md#monolith-legs)).
-- **The split topology is not boot-verified** (`yarn dev:services`, compose profile `services`),
-  and a one-service partial split is unsupported.
+- **Docker.** `docker build -f Dockerfile.monolith .` on the repo succeeded on 2026-12-02 (not on a
+  scaffolded project), and the image answered a login for an unknown user with 401
+  `invalid_credentials` under `NODE_ENV=development`. With `NODE_ENV=production` (the image default)
+  it refuses to start without `AUTH_TCP_SECRET` and without real provider credentials, as designed.
+  The compose layout and the compose split commands above were generated and unit-tested but never
+  started.
+- **No hot reload, in either layout.** `NX_DAEMON=false` is a project rule, and without the daemon
+  `@nx/js:node` serve prints "Node process will not restart automatically after file changes". On
+  2026-12-02 editing `apps/microservices/auth/src/app/auth.controller.ts` under `yarn dev` did not
+  rebuild or restart the monolith; `yarn dev:services` prints the same message for `api`, `auth` and
+  `notes`. Restart `yarn dev` after an edit. This is the existing behaviour of the generated
+  projects, not something the monolith adds.
+- **The split topology** (`yarn dev:services`) was booted by hand once, see above; compose profile
+  `services` was not, and a one-service partial split is unsupported.
 - **cwd must be the project root.** The env paths are `process.cwd()`-relative.
 - Not live-tested on real provider credentials: the smoke runs on the in-memory fakes, like every
   other leg.
