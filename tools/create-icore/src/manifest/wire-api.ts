@@ -6,6 +6,7 @@ import { MANIFEST } from './index.js';
 import { stripJsonKeys } from './wire-provider.js';
 
 const API = 'apps/api';
+const MONOLITH = 'apps/monolith';
 const APP_MODULE = `${API}/src/app/app.module.ts`;
 const SURFACES_MODULE = `${API}/src/app/graphql/api-surfaces.module.ts`;
 const SURFACE_RESOLVERS = `${API}/src/app/graphql/api-surface-resolvers.ts`;
@@ -196,14 +197,18 @@ async function stripGraphqlServer(targetDir: string): Promise<void> {
     await writeFile(eslintPath, next);
   }
 
-  const vitestPath = join(targetDir, API, 'vitest.config.mts');
-  const vitest = await readIfExists(vitestPath);
-  if (vitest !== null) {
-    const next = vitest
-      .replace(/^import \{ createRequire \} from 'node:module';\n/m, '')
-      .replace(/\nconst require = createRequire\(import\.meta\.url\);\n/, '')
-      .replace(/\n[ \t]*\/\/ `graphql` ships[\s\S]*?\n[ \t]*alias: \[[^\n]*graphql[^\n]*\],/, '');
-    await writeFile(vitestPath, next);
+  // The monolith host's vitest config carries the same alias (it imports the gateway's modules);
+  // left in a rest project it fails Nx's project graph with "Cannot find module 'graphql'".
+  for (const app of [API, MONOLITH]) {
+    const vitestPath = join(targetDir, app, 'vitest.config.mts');
+    const vitest = await readIfExists(vitestPath);
+    if (vitest !== null) {
+      const next = vitest
+        .replace(/^import \{ createRequire \} from 'node:module';\n/m, '')
+        .replace(/\nconst require = createRequire\(import\.meta\.url\);\n/, '')
+        .replace(/\n[ \t]*\/\/ `graphql` ships[\s\S]*?\n[ \t]*alias: \[[^\n]*graphql[^\n]*\],/, '');
+      await writeFile(vitestPath, next);
+    }
   }
 }
 

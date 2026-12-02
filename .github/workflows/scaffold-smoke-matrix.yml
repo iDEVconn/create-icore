@@ -65,6 +65,10 @@ jobs:
           # --ui=none: API-only project, no client in the project list and no client service to boot.
           - name: supabase-api-only-tcp
             flags: --auth=supabase --db=supabase --upload=supabase --payment=none --jobs=none --example=notes --transport=tcp --ui=none
+          # --architecture=monolith: one `monolith` service (gateway + auth/upload/notes in-process)
+          # instead of four; --session=memory so the first-user login probe runs against its port.
+          - name: monolith-supabase-memory-shadcn
+            flags: --architecture=monolith --auth=supabase --db=supabase --upload=supabase --payment=none --jobs=none --example=notes --transport=tcp --ui=shadcn --session=memory
           # host=cloudflare: no services to boot; the run phase is the Worker's own wrangler-dev smoke.
           - name: cloudflare-worker-shadcn
             flags: --host=cloudflare --auth=supabase --db=d1 --upload=r2 --example=notes --ui=shadcn

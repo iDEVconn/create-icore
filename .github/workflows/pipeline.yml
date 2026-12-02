@@ -198,7 +198,7 @@ jobs:
   # The api-* combos cover the `--api` axis (graphql per UI, both, graphql without
   # notes/upload); the client half of the axis is typechecked by the nightly matrix.
   #
-  # Two shards (four and fourteen combos): the ~35s install + CLI build is paid
+  # Two shards (seven and fourteen combos): the ~35s install + CLI build is paid
   # twice instead of eighteen times. Each combo scaffolds into its own tmp dir.
   scaffold-smoke:
     name: Scaffold smoke (shard ${{ matrix.shard.name }})
@@ -217,6 +217,7 @@ jobs:
               no-upload|--auth=firebase --db=supabase --upload=none --payment=none --jobs=none --example=notes --transport=tcp --session=memory
               api-graphql-ui-none|--auth=supabase --db=supabase --upload=supabase --payment=none --jobs=none --example=notes --transport=tcp --api=graphql --ui=none
               api-graphql-auth-none|--auth=none --db=none --upload=none --payment=none --jobs=none --example=none --transport=tcp --api=graphql --ui=none
+              monolith-supabase|--architecture=monolith --auth=supabase --db=supabase --upload=supabase --payment=none --jobs=none --example=notes --transport=tcp --ui=shadcn
           - name: 2
             combos: |
               mongodb-full|--auth=mongodb --db=mongodb --upload=mongodb --payment=paypal --jobs=bullmq --example=notes --transport=tcp

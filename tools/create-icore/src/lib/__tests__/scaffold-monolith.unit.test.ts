@@ -109,6 +109,18 @@ describe('scaffold --architecture=monolith', () => {
     });
   }, 120_000);
 
+  it('keeps the graphql alias in the monolith vitest config only when the gateway serves GraphQL', async () => {
+    const vitest = (dir: string) => readFile(join(dir, 'apps/monolith/vitest.config.mts'), 'utf8');
+    // A rest project has no `graphql` package: the alias would break Nx's project graph
+    // ("Cannot find module 'graphql'", found by the install smoke).
+    await gen({ api: 'rest' }, async (dir) => {
+      expect(await vitest(dir)).not.toMatch(/graphql|createRequire/);
+    });
+    await gen({ api: 'graphql' }, async (dir) => {
+      expect(await vitest(dir)).toMatch(/graphql/);
+    });
+  }, 120_000);
+
   it('a default scaffold has no apps/monolith', async () => {
     await gen({ architecture: undefined }, async (dir) => {
       expect(await exists(join(dir, 'apps/monolith'))).toBe(false);
