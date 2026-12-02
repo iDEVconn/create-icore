@@ -264,6 +264,39 @@ jobs:
             exit 1
           fi
 
+  # Layer A in install mode for the combos that drop a dependency. Link mode reuses this repo's
+  # node_modules, so a file that still imports a dependency the generator removed (`cookie-parser`
+  # under --auth=none, #457) typechecks there and fails for every user. A real install + build +
+  # test + lint + doctor catches it; no services are booted (that stays in the nightly matrix).
+  scaffold-smoke-install:
+    name: Scaffold smoke install (${{ matrix.combo.name }})
+    needs: [detect-affected]
+    if: needs.detect-affected.outputs.has-affected == 'true'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        combo:
+          - name: auth-none-minimal
+            flags: --auth=none --db=none --upload=none --payment=none --jobs=none --example=none --ui=none
+          - name: monolith-auth-none-upload
+            flags: --architecture=monolith --auth=none --db=none --upload=supabase --payment=none --jobs=none --example=none --ui=none
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          nx-cache: 'true'
+      - name: Build CLI + snapshot templates
+        run: |
+          yarn nx build create-icore
+          node tools/create-icore/scripts/snapshot-templates.mjs
+      - name: Scaffold + install + build + test
+        run: |
+          node tools/create-icore/scripts/smoke-scaffold.mjs \
+            ${{ matrix.combo.flags }} \
+            --pm=yarn --mode=install \
+            --projects=shared,firebase-admin,auth,upload,notes,jobs,payment,ai-orchestrator,api
+
   docker-build:
     name: Docker build (${{ matrix.image }})
     needs: [check, detect-affected]
