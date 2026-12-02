@@ -98,6 +98,34 @@ node scripts/smoke-scaffold.mjs --auth=firebase --db=firebase --upload=firebase 
   --pm=pnpm --mode=install --run --run-seconds=25
 ```
 
+## Soak policy
+
+"Soak" is how long the booted services are watched (`--run-seconds`) before the smoke calls them
+healthy. What the window can and cannot prove:
+
+- It catches a service that **exits or logs a crash marker** while building and starting: missing
+  `.env` handling, a dependency the package manager did not hoist, a broker that is down. It does
+  not measure leaks, throughput or message delivery, so a longer window does not buy those.
+- A crash exits the run early, so a generous window only costs time on healthy legs.
+
+| Where                                      | `--run-seconds` | Why                                                                                                        |
+| ------------------------------------------ | --------------- | ---------------------------------------------------------------------------------------------------------- |
+| Layer A (every PR)                         | no boot         | Typecheck only.                                                                                            |
+| Nightly matrix (`main`, scheduled)         | 90              | 25 s was a false green on slow runners (services still building). A full nightly takes about 4.5 minutes.  |
+| Manual dispatch before promoting `dev`     | 90 by default   | The nightly never sees `dev`; dispatch the workflow on the `dev` branch from the Actions tab first.        |
+| After touching transport, sessions or jobs | 300             | Slow-start failures (reconnect loops, lock timeouts) need minutes, not seconds. Set the input at dispatch. |
+
+Rules:
+
+1. **Never shorten the window** to speed up a leg. If a leg is slow, fix the leg.
+2. **Before `dev → main`**, run `Scaffold Smoke Matrix` on `dev` (Actions → Run workflow → branch `dev`).
+   Promote only on green, or with every red leg explained.
+3. **A red nightly on `main` is a release blocker for the next promotion**, not a flake to rerun until
+   green: rerun once to tell an infrastructure blip from a defect, and open a bug branch for a
+   defect the same day.
+4. **Change the window in one place**: the `run-seconds` dispatch input of
+   `scaffold-smoke-matrix.yml` (default 90). Do not hard-code another number in a step.
+
 ## Known findings
 
 - **`npm ERESOLVE` for PayPal/payment + API Express** — If Layer B fails during
