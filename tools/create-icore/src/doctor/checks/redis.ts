@@ -28,11 +28,13 @@ export const checkRedis: Check = async (ctx, deps) => {
 
   const urls = new Map<string, string>(); // "host:port" -> key naming it
   const unparsable: string[] = [];
+  let jobsUrlSet = false;
   for (const dir of await envDirs(ctx.projectDir)) {
     const env = await readEnv(dir);
     if (env === null) continue;
     for (const [key, value] of env) {
       if (!key.endsWith('_REDIS_URL') || value === '') continue;
+      if (key === 'JOBS_REDIS_URL') jobsUrlSet = true;
       const target = parseRedisUrl(value);
       if (target === null) {
         unparsable.push(key);
@@ -41,6 +43,12 @@ export const checkRedis: Check = async (ctx, deps) => {
       const where = `${target.host}:${target.port}`;
       if (!urls.has(where)) urls.set(where, key);
     }
+  }
+
+  // The jobs workers fall back to redis://localhost:6379 when JOBS_REDIS_URL is unset, so a
+  // bullmq project without it still has a Redis target worth probing.
+  if (ctx.blueprint.jobs === 'bullmq' && !jobsUrlSet && !urls.has('localhost:6379')) {
+    urls.set('localhost:6379', 'JOBS_REDIS_URL default');
   }
 
   const results: CheckResult[] = [];
