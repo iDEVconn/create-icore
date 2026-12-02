@@ -17,6 +17,8 @@ export default defineConfig(() => ({
   test: {
     name: 'monolith',
     watch: false,
+    // A generated project ships no test here (the maintainer test needs every hosted service).
+    passWithNoTests: true,
     globals: true,
     // Nest 12 no longer loads reflect-metadata itself
     setupFiles: ['reflect-metadata'],

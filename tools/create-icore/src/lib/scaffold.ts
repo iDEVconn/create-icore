@@ -41,7 +41,7 @@ import { cleanupUnusedAuth, writeAuthProvider } from '../manifest/wire-auth.js';
 import { cleanupUnusedStorage, writeStorageProvider } from '../manifest/wire-storage.js';
 import { cleanupUnusedDb, writeDbProvider } from '../manifest/wire-db.js';
 import { cleanupUnusedAiUsageDb, writeAiUsageDbProvider } from '../manifest/wire-ai-usage-db.js';
-import { writeHostWiring } from '../manifest/wire-host.js';
+import { writeHostWiring, writeMonolithWiring } from '../manifest/wire-host.js';
 import { resolveBindings, type BindingDiagnostic } from '../manifest/resolve.js';
 import {
   writePnpmWorkspace,
@@ -355,6 +355,7 @@ export async function scaffold(
   // Specialise apps/worker (hosted modules, wrangler vars, D1 binding) for the features that
   // survived the cleanup above. No-op for the Node host.
   await writeHostWiring(opts.targetDir, opts);
+  await writeMonolithWiring(opts.targetDir, opts);
 
   await writeBlueprintJson(opts.targetDir, opts);
   await writeServiceBlueprints(opts.targetDir, opts);

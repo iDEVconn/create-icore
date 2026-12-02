@@ -52,7 +52,6 @@ apps/microservices/auth/src/app/security/__tests__
 apps/microservices/auth/src/assets
 apps/monolith
 apps/monolith/src
-apps/monolith/src/__tests__
 apps/monolith/src/assets
 libs
 libs/auth-client

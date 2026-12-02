@@ -234,7 +234,6 @@ apps/monolith/.env.example
 apps/monolith/eslint.config.mjs
 apps/monolith/package.json
 apps/monolith/project.json
-apps/monolith/src/__tests__/monolith.unit.test.ts
 apps/monolith/src/assets/.gitkeep
 apps/monolith/src/hosted-apps.ts
 apps/monolith/src/main.ts

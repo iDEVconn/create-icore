@@ -308,6 +308,12 @@ export function resolveBindings(rawOpts: CreateIcoreOptions): BindingDiagnostic 
     }
   }
 
+  if (architectureOf(opts) === 'monolith') {
+    // Maintainer-only: it starts all three hosted services and logs in, so it is red for any
+    // other feature set. The generated apps/monolith has no test files (`passWithNoTests`).
+    excludedPaths.add('apps/monolith/src/__tests__');
+  }
+
   if (hostOf(opts) === 'cloudflare') {
     for (const p of CLOUDFLARE_EXCLUDED_PATHS) excludedPaths.add(p);
   }

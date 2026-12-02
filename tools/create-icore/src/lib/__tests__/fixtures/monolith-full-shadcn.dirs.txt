@@ -71,7 +71,6 @@ apps/microservices/upload/src/app/__tests__
 apps/microservices/upload/src/assets
 apps/monolith
 apps/monolith/src
-apps/monolith/src/__tests__
 apps/monolith/src/assets
 libs
 libs/auth-client

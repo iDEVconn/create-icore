@@ -82,6 +82,13 @@ describe('scaffold --architecture=monolith', () => {
     });
   }, 120_000);
 
+  it('ships no maintainer-only test under apps/monolith', async () => {
+    await gen({ dbProvider: 'none', upload: 'none', example: 'none' }, async (dir) => {
+      expect(await exists(join(dir, 'apps/monolith/src/main.ts'))).toBe(true);
+      expect(await exists(join(dir, 'apps/monolith/src/__tests__'))).toBe(false);
+    });
+  }, 120_000);
+
   it('hosts only the chosen features: auth alone lists no upload or notes module', async () => {
     await gen({ dbProvider: 'none', upload: 'none', example: 'none' }, async (dir) => {
       const hosted = await hostedApps(dir);
@@ -155,6 +162,7 @@ describe.each(GOLDEN.map((g) => [g.fixture, g] as const))('monolith golden %s', 
       expect(files).toEqual(await lines('.txt'));
       expect(dirs).toEqual(await lines('.dirs.txt'));
       expect(files).toContain('apps/monolith/src/main.ts');
+      expect(all.some((f) => f.startsWith('apps/monolith/src/__tests__'))).toBe(false);
     });
   }, 120_000);
 });

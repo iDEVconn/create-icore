@@ -95,6 +95,18 @@ export const MICROSERVICES: { prefix: string; module: Type<unknown> }[] = [
 `;
 }
 
+/** Specialises `apps/monolith` for the chosen features. A no-op unless `--architecture=monolith`. */
+export async function writeMonolithWiring(
+  targetDir: string,
+  opts: CreateIcoreOptions,
+): Promise<void> {
+  if (architectureOf(opts) !== 'monolith' || hostOf(opts) === 'cloudflare') return;
+  await writeFile(
+    join(targetDir, 'apps/monolith/src/hosted-apps.ts'),
+    renderMonolithHostedApps(opts),
+  );
+}
+
 /** wrangler `vars` (plain text, committed) for this project. */
 export function workerVars(opts: CreateIcoreOptions): Record<string, string> {
   const f = features(opts);
@@ -203,16 +215,9 @@ function renderDevVars(opts: CreateIcoreOptions): string {
 /**
  * Specialises the generic `apps/worker` for the chosen features: the hosted module lists, the
  * wrangler vars and D1 binding, the local secrets template, the dev port the client proxies to
- * and the root `dev` script. A no-op for the Node host, except that `--architecture=monolith` rewrites `apps/monolith`'s hosted list.
+ * and the root `dev` script. A no-op for the Node host.
  */
 export async function writeHostWiring(targetDir: string, opts: CreateIcoreOptions): Promise<void> {
-  if (architectureOf(opts) === 'monolith' && hostOf(opts) !== 'cloudflare') {
-    await writeFile(
-      join(targetDir, 'apps/monolith/src/hosted-apps.ts'),
-      renderMonolithHostedApps(opts),
-    );
-    return;
-  }
   if (hostOf(opts) !== 'cloudflare') return;
   const worker = join(targetDir, 'apps/worker');
 
