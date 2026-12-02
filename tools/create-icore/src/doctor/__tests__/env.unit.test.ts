@@ -134,3 +134,38 @@ describe('DEFAULT_CHECKS', () => {
     expect(DEFAULT_CHECKS).toContain(checkAuthSecret);
   });
 });
+
+describe('checkEnvFiles — where to find a placeholder value', () => {
+  it('adds the dashboard location for known credentials and treats eyJ... as a placeholder', async () => {
+    const dir = await project();
+    await writeFile(
+      join(dir, 'apps/api/.env.example'),
+      'SUPABASE_URL=https://<your-project-ref>.supabase.co\nSUPABASE_SERVICE_ROLE_KEY=eyJ...\nOTHER=<x>\n',
+    );
+    await writeFile(
+      join(dir, 'apps/api/.env'),
+      'SUPABASE_URL=https://<your-project-ref>.supabase.co\nSUPABASE_SERVICE_ROLE_KEY=eyJ...\nOTHER=<x>\n',
+    );
+    const [r] = await checkEnvFiles({ projectDir: dir, blueprint }, fakeDeps());
+    expect(r?.level).toBe('warn');
+    expect(r?.message).toContain('SUPABASE_SERVICE_ROLE_KEY');
+    expect(r?.hint).toContain('SUPABASE_URL: Supabase dashboard → Project Settings → API');
+    expect(r?.hint).toContain('service_role');
+    expect(r?.hint).not.toContain('OTHER:');
+  });
+
+  it('names only the providers the blueprint chose', async () => {
+    const dir = await project();
+    const body = 'SUPABASE_URL=https://<your-project-ref>.supabase.co\nFIREBASE_WEB_API_KEY=<k>\n';
+    await writeFile(join(dir, 'apps/api/.env.example'), body);
+    await writeFile(join(dir, 'apps/api/.env'), body);
+    const bp = {
+      authProvider: 'firebase',
+      dbProvider: 'firebase',
+      upload: 'firebase',
+    } as BlueprintJson;
+    const [r] = await checkEnvFiles({ projectDir: dir, blueprint: bp }, fakeDeps());
+    expect(r?.hint).toContain('FIREBASE_WEB_API_KEY: Firebase console');
+    expect(r?.hint).not.toContain('SUPABASE_URL:');
+  });
+});

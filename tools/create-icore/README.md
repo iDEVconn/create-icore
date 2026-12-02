@@ -145,6 +145,8 @@ npx @idevconn/create-icore doctor
 
 `doctor` is a read-only health report: it changes nothing, makes no provider calls, and never prints secrets (the Redis check names the host and port it tried). Run it from the project root. It checks:
 
+When a chosen provider needs credentials from a dashboard (Supabase, Firebase, Cloudinary, R2, D1), the scaffold also writes `docs/SETUP.md`: per `.env` file, each unfilled key and where to find it (a monolith lists only `apps/monolith/.env`). `doctor` prints the same location next to every key it reports as empty or a placeholder, for the providers the project chose.
+
 - Node.js version (22 or newer, and the `.nvmrc` major)
 - `blueprint.json` is present and readable
 - dependencies (`node_modules` present)

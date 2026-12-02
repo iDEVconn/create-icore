@@ -24,7 +24,8 @@ describe('nextSteps', () => {
       '  docker compose up -d redis',
       '  yarn dev      # gateway + auth MS + upload MS + client',
       '  open http://localhost:4200',
-      '  edit apps/microservices/auth/.env to plug in real supabase creds',
+      '  fill in the credentials listed in docs/SETUP.md',
+      '  npx @idevconn/create-icore doctor   # lists what is still empty',
     ]);
   });
 
@@ -34,6 +35,8 @@ describe('nextSteps', () => {
       '  yarn install',
       '  yarn dev      # gateway + upload MS',
       '  open http://localhost:3001/api/docs',
+      '  fill in the credentials listed in docs/SETUP.md',
+      '  npx @idevconn/create-icore doctor   # lists what is still empty',
     ]);
   });
 
@@ -42,7 +45,7 @@ describe('nextSteps', () => {
     expect(lines).toContain(
       '  yarn dev      # one process: gateway + auth + upload + notes + payment MS + client',
     );
-    expect(lines).toContain('  edit apps/monolith/.env to plug in real supabase creds');
+    expect(lines).toContain('  fill in the credentials listed in docs/SETUP.md');
     expect(lines.join('\n')).not.toContain('apps/microservices/auth/.env');
   });
 

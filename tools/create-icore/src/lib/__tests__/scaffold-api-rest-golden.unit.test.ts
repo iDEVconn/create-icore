@@ -60,6 +60,9 @@ const NEUTRAL_PROFILE = [
 ];
 
 /** Pins the 401 path of createIcoreApi (#417); ships with every client UI. */
+// Written whenever a chosen provider needs credentials from a dashboard (supabase upload here).
+const NEUTRAL_SETUP = ['docs/SETUP.md'];
+
 const NEUTRAL_CLIENT = ['libs/template-shared/src/lib/api/__tests__/create-api.401.unit.test.ts'];
 
 // Local tool state the snapshot copies from a developer's working tree, never in git or CI:
@@ -104,13 +107,14 @@ const CASES: GoldenCase[] = [
       ...NEUTRAL_STORAGE,
       ...NEUTRAL_PROFILE,
       ...NEUTRAL_CLIENT,
+      ...NEUTRAL_SETUP,
     ],
   })),
   {
     name: 'ui=shadcn, auth=none, upload',
     fixture: 'rest-authnone-baseline-shadcn',
     options: { ui: 'shadcn', authProvider: 'none', dbProvider: 'none', example: 'none' },
-    neutral: [...NEUTRAL_HTTP, ...NEUTRAL_STORAGE, ...NEUTRAL_CLIENT],
+    neutral: [...NEUTRAL_HTTP, ...NEUTRAL_STORAGE, ...NEUTRAL_CLIENT, ...NEUTRAL_SETUP],
   },
 ];
 

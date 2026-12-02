@@ -53,6 +53,7 @@ apps/microservices/auth/src/assets
 apps/monolith
 apps/monolith/src
 apps/monolith/src/assets
+docs
 libs
 libs/auth-client
 libs/auth-client/src

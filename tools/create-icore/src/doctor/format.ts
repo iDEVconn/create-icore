@@ -21,7 +21,7 @@ export function formatReport(
   for (const level of ORDER) {
     for (const r of results.filter((x) => x.level === level)) {
       lines.push(`${colorize(level, LABEL[level].padEnd(5), useColor)} ${r.id}: ${r.message}`);
-      if (r.hint) lines.push(`      ${r.hint}`);
+      if (r.hint) for (const line of r.hint.split('\n')) lines.push(`      ${line}`);
     }
   }
   const errors = results.filter((r) => r.level === 'error').length;

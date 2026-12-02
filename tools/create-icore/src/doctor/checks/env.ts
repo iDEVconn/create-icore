@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import { envDirs, isPlaceholder, parseEnv, readEnv } from './env-parse.js';
+import { whereToFind } from '../../lib/credential-hints.js';
 import type { Check, CheckResult } from '../types.js';
 
 /**
@@ -57,7 +58,13 @@ export const checkEnvFiles: Check = async (ctx) => {
         id: 'env',
         level: 'warn',
         message: `${label}: ${bad.length} key(s) are empty or still placeholders: ${shown}${more}`,
-        hint: `Set real values in ${label} for the features you use.`,
+        hint: [
+          `Set real values in ${label} for the features you use.`,
+          ...bad.flatMap((k) => {
+            const where = whereToFind(k, ctx.blueprint);
+            return where ? [`${k}: ${where}`] : [];
+          }),
+        ].join('\n'),
       });
     }
   }

@@ -192,6 +192,7 @@ apps/monolith/vitest.config.mts
 apps/monolith/webpack.config.js
 blueprint.json
 docker-compose.yml
+docs/SETUP.md
 eslint.config.mjs
 jest.preset.js
 libs/auth-client/README.md
