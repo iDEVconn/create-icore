@@ -98,6 +98,26 @@ node scripts/smoke-scaffold.mjs --auth=firebase --db=firebase --upload=firebase 
   --pm=pnpm --mode=install --run --run-seconds=25
 ```
 
+### Monolith legs
+
+`--architecture=monolith` is supported by `smoke-scaffold.mjs`. It builds `monolith` too (added to
+the project list) and, for the boot phase, replaces `api`, `auth`, `upload`, `notes` with the one
+`monolith` service, keeping only the requested `payment`, `jobs`, `ai-orchestrator`. Only the
+gateway port is checked for being free (auth is in-process). The probes run against the single
+gateway port exactly as for the split project (login probe: auth + `--session=memory`).
+
+- Layer A: `monolith-supabase` in `pipeline.yml` shard 1 (typecheck, includes `apps/monolith`).
+- Nightly: `monolith-supabase-memory-shadcn` in `scaffold-smoke-matrix.yml`.
+- Local install run without ports (build, lint, tests, doctor):
+  `node tools/create-icore/scripts/smoke-scaffold.mjs --architecture=monolith --auth=supabase --db=supabase --upload=none --session=memory --pm=yarn --mode=install`
+- Local boot run (needs ports 3001 and 4001 free): the same command plus `--run --run-seconds=90`.
+- Manual check, not automated: in a scaffolded monolith project run `yarn dev`, edit a file under
+  `apps/microservices/auth/src` and confirm the monolith rebuilds and restarts.
+
+The install smoke found one real bug on its first run: a `--api=rest` monolith kept the
+`graphql` alias in `apps/monolith/vitest.config.mts` and Nx could not load the project graph
+(fixed in `wire-api.ts`, pinned in `scaffold-monolith.unit.test.ts`).
+
 ## Soak policy
 
 "Soak" is how long the booted services are watched (`--run-seconds`) before the smoke calls them

@@ -41,6 +41,7 @@ that could not `docker compose build` and `payment=none` kept a dangling `paymen
 | Flag (config key)                      | Values                                                                 | Default / when skipped                                                                |
 | -------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | `--host` (`host`)                      | `node`, `cloudflare`                                                   | wizard asks; `node`                                                                   |
+| `--architecture` (`architecture`)      | `microservices`, `monolith`                                            | wizard asks on `host=node` only; `microservices`                                      |
 | `--auth` (`authProvider`)              | `supabase`, `firebase`, `mongodb`, `postgres`, `none`                  | wizard asks                                                                           |
 | `--db` (`dbProvider`)                  | `supabase`, `firebase`, `mongodb`, `postgres`, `sqlite`, `d1`, `none`  | `none` if `auth=none`; `d1` on cloudflare; else wizard (preselects the auth provider) |
 | `--upload` (`upload`)                  | `supabase`, `firebase`, `cloudinary`, `minio`, `r2`, `mongodb`, `none` | wizard asks                                                                           |
@@ -74,6 +75,16 @@ that could not `docker compose build` and `payment=none` kept a dangling `paymen
 | `host=cloudflare` + auth ≠ none + session other than `durable-object`/`redis` | unsupported                                      |
 | `host=cloudflare` + `ui=none`                                                 | unsupported (the Worker serves the built client) |
 | `host=cloudflare` + `api` ≠ `rest`                                            | unsupported (Apollo on workerd not verified)     |
+
+**Conflicts for `--architecture=monolith`** (warn and ask; without a terminal an error naming `--yes`; with `--yes` the warning prints and the run continues). See `monolith-architecture.md`.
+
+| Condition                                                                         | Result                                                              |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `host=cloudflare` + `architecture=monolith`                                       | `architecture := microservices` (the Worker is already one process) |
+| `architecture=monolith` + `auth=none` + `upload=none` (so no notes example)       | `architecture := microservices` (nothing to host in-process)        |
+| `architecture=monolith` + broker `transport` + `payment`, `jobs`, `ai` all `none` | kept; the transport crosses no boundary until a service is split    |
+
+Legal combinations: `architecture=monolith` needs `host=node` and at least one of auth, upload, notes. It generates everything `microservices` does plus `apps/monolith`, `apps/monolith/.env(.example)`, root scripts `dev` / `dev:services`, `Dockerfile.monolith` and a compose `monolith` service with the split services behind profile `services`.
 
 **Auto-corrections (with a warning where noted)**
 
