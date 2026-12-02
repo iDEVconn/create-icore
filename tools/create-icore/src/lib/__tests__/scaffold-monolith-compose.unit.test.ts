@@ -65,12 +65,17 @@ async function gen<T>(
 
 const parse = (raw: string) => yaml.load(raw) as Compose;
 
+/** A service that must exist; fails the test with its name otherwise. */
+function svc(compose: Compose, name: string): ComposeService {
+  const service = compose.services[name];
+  if (!service) throw new Error(`no compose service ${name}`);
+  return service;
+}
+
 describe('monolith docker-compose', () => {
   it('parses as YAML and runs the monolith by default, built from Dockerfile.monolith', async () => {
     await gen({}, async (dir, raw) => {
-      const { services } = parse(raw);
-      const mono = services['monolith'];
-      expect(mono).toBeDefined();
+      const mono = svc(parse(raw), 'monolith');
       expect(mono.profiles).toBeUndefined();
       expect(mono.build?.dockerfile).toBe('Dockerfile.monolith');
       expect(mono.env_file).toBe('.env.docker');
@@ -83,24 +88,23 @@ describe('monolith docker-compose', () => {
 
   it('puts the gateway and the hosted services (auth, upload) behind profile `services`', async () => {
     await gen({}, async (_dir, raw) => {
-      const { services } = parse(raw);
+      const compose = parse(raw);
       for (const name of ['gateway', 'auth', 'upload']) {
-        expect(services[name]?.profiles, name).toEqual(['services']);
+        expect(svc(compose, name).profiles, name).toEqual(['services']);
       }
       for (const name of ['postgres', 'redis', 'minio']) {
-        expect(services[name]?.profiles, name).toBeUndefined();
+        expect(svc(compose, name).profiles, name).toBeUndefined();
       }
     });
   }, 120_000);
 
   it('keeps payment, jobs and ai out of the profile: they stay separate processes the monolith calls', async () => {
     await gen({ payment: 'paypal', jobs: 'bullmq', ai: 'llm-router' }, async (_dir, raw) => {
-      const { services } = parse(raw);
+      const compose = parse(raw);
       for (const name of ['payment', 'jobs', 'ai']) {
-        expect(services[name], name).toBeDefined();
-        expect(services[name].profiles, name).toBeUndefined();
+        expect(svc(compose, name).profiles, name).toBeUndefined();
       }
-      const mono = services['monolith'];
+      const mono = svc(compose, 'monolith');
       expect(mono.environment?.['PAYMENT_HOST']).toBe('payment');
       expect(mono.environment?.['AI_HOST']).toBe('ai');
       expect(mono.environment?.['JOBS_REDIS_URL']).toBe('redis://redis:6379');
@@ -113,7 +117,7 @@ describe('monolith docker-compose', () => {
   it('gives the monolith no transport for the services it hosts in process', async () => {
     for (const transport of ['tcp', 'redis', 'nats'] as const) {
       await gen({ transport }, async (_dir, raw) => {
-        const mono = parse(raw).services['monolith'];
+        const mono = svc(parse(raw), 'monolith');
         const keys = Object.keys(mono.environment ?? {});
         expect(
           keys.filter((k) => /^(AUTH|UPLOAD|NOTES)_/.test(k)),
@@ -128,19 +132,29 @@ describe('monolith docker-compose', () => {
 
   it('passes the in-network minio address to the monolith, which hosts upload', async () => {
     await gen({ upload: 'minio' }, async (_dir, raw) => {
-      const mono = parse(raw).services['monolith'];
+      const mono = svc(parse(raw), 'monolith');
       expect(mono.environment?.['MINIO_ENDPOINT']).toBe('minio');
     });
   }, 120_000);
 
   it('--session=memory with nothing else on Redis: no redis dependency and no bare depends_on', async () => {
     await gen({ session: 'memory', jobs: 'none', transport: 'tcp' }, async (_dir, raw) => {
-      const { services } = parse(raw);
-      expect(services['redis']).toBeUndefined();
-      const mono = services['monolith'];
+      const compose = parse(raw);
+      expect(compose.services['redis']).toBeUndefined();
+      const mono = svc(compose, 'monolith');
       expect(mono.depends_on).toBeUndefined();
       expect(mono.environment?.['SESSION_STORE']).toBe('memory');
       expect(raw).not.toMatch(/depends_on:\n(?! {6}\S)/);
+    });
+  }, 120_000);
+
+  it('--session=memory with jobs=bullmq: the monolith still waits for redis (its JOBS_REDIS_URL)', async () => {
+    await gen({ session: 'memory', jobs: 'bullmq', transport: 'redis' }, async (_dir, raw) => {
+      const mono = svc(parse(raw), 'monolith');
+      expect(mono.environment?.['SESSION_STORE']).toBe('memory');
+      expect(mono.environment?.['SESSION_REDIS_URL']).toBeUndefined();
+      expect(mono.environment?.['JOBS_REDIS_URL']).toBe('redis://redis:6379');
+      expect(mono.depends_on?.['redis']).toEqual({ condition: 'service_healthy' });
     });
   }, 120_000);
 });

@@ -653,12 +653,13 @@ export async function rewriteComposeArchitecture(
 
   const deps: string[] = [];
   const gatewayDeps = composeSection(gateway, 'depends_on');
-  for (let i = 0; i < gatewayDeps.length; i++) {
-    const name = /^ {6}([\w-]+):$/.exec(gatewayDeps[i])?.[1];
-    if (!name) continue;
-    if (HOSTED_COMPOSE_SERVICES.includes(name) || (name === 'redis' && !usesRedis)) continue;
-    deps.push(gatewayDeps[i], gatewayDeps[i + 1]);
-  }
+  gatewayDeps.forEach((line, i) => {
+    const name = /^ {6}([\w-]+):$/.exec(line)?.[1];
+    const condition = gatewayDeps[i + 1];
+    if (!name || condition === undefined) return;
+    if (HOSTED_COMPOSE_SERVICES.includes(name) || (name === 'redis' && !usesRedis)) return;
+    deps.push(line, condition);
+  });
 
   const monolith = [
     '  # The default app container: the gateway with auth/upload/notes in one process',

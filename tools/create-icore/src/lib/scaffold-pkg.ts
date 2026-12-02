@@ -288,7 +288,7 @@ apps/
 ${mono ? `├── monolith/          one process: the gateway + ${hostedList} in-process (:3001)\n` : ''}├── api/               NestJS gateway — all client traffic enters here${mono ? ' (hosted by monolith/)' : ' (:3001)'}
 ├── microservices/
 ${activeMSes
-  .map((s) => s.split(' ')[0])
+  .map((s) => s.split(' ')[0] ?? s)
   .map((name) =>
     !mono
       ? `│   ├── ${name}/`

@@ -66,7 +66,7 @@ describe('monolith root scripts', () => {
     await gen({ jobs: 'bullmq' }, async (dir) => {
       const scripts = await scriptsOf(dir);
       expect(scripts['dev']).toBe(`${SERVE} -p monolith,client,jobs`);
-      const projects = scripts['dev'].split(' -p ')[1].split(',');
+      const projects = (scripts['dev'] ?? '').split(' -p ')[1]?.split(',') ?? [];
       for (const hosted of ['api', 'auth', 'upload', 'notes']) {
         expect(projects).not.toContain(hosted);
       }
