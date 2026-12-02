@@ -85,6 +85,8 @@ export type ParsedFlags = Partial<CreateIcoreOptions> & {
   _configPath?: string;
   /** `--yes` / `-y`: accept the default for every question not answered by a flag. */
   yes?: boolean;
+  /** `--local`: the no-account preset (postgres auth + db, MinIO uploads); explicit flags win. */
+  local?: boolean;
 };
 
 export function parseFlags(argv: string[]): ParsedFlags {
@@ -100,7 +102,7 @@ export function parseFlags(argv: string[]): ParsedFlags {
       if (a && !out.projectName) out.projectName = a;
       continue;
     }
-    const isBoolFlag = a === '--no-git' || a === '--no-install' || a === '--yes';
+    const isBoolFlag = a === '--no-git' || a === '--no-install' || a === '--yes' || a === '--local';
     const parts = a.includes('=') ? a.split('=', 2) : isBoolFlag ? [a, ''] : [a, argv[++i]];
     const k = parts[0] ?? '';
     const vIn = parts[1];
@@ -161,6 +163,9 @@ export function parseFlags(argv: string[]): ParsedFlags {
         break;
       case 'yes':
         out.yes = true;
+        break;
+      case 'local':
+        out.local = true;
         break;
       case 'config':
         out._configPath = v;
@@ -275,8 +280,28 @@ export async function collectOptions({
         })) as ArchitectureKind));
   if (p.isCancel(architecture)) throw new Error('cancelled');
 
+  // The no-account preset: only offered when nothing already picks a provider.
+  const providerChosen = flags.authProvider || flags.dbProvider || flags.upload;
+  let local = flags.local === true;
+  if (flags.local === undefined && !cf && !askNobody && !providerChosen) {
+    const start = await p.select({
+      message: 'How do you want to start?',
+      options: [
+        {
+          value: true,
+          label: 'Local, no accounts — Postgres + MinIO from docker compose (try it in minutes)',
+        },
+        { value: false, label: 'Choose providers — Supabase, Firebase, MongoDB, …' },
+      ],
+      initialValue: false,
+    });
+    if (p.isCancel(start)) throw new Error('cancelled');
+    local = start === true;
+  }
+
   const authProvider =
     flags.authProvider ??
+    (local && !cf ? ('postgres' as AuthProvider) : undefined) ??
     ((await choose('auth', {
       message: 'Auth provider',
       options: [
@@ -295,6 +320,7 @@ export async function collectOptions({
 
   const dbProvider: DbProvider =
     flags.dbProvider ??
+    (local && !cf && authProvider !== 'none' ? 'postgres' : undefined) ??
     (authProvider === 'none'
       ? 'none'
       : cf
@@ -315,6 +341,7 @@ export async function collectOptions({
 
   const upload =
     flags.upload ??
+    (local && !cf ? ('minio' as UploadProvider) : undefined) ??
     ((await choose('upload', {
       message: 'File upload provider',
       options: cf

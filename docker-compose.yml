@@ -35,6 +35,8 @@ services:
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-icore}
       MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-change-me-minio}
     ports:
+      # S3 API too: `yarn dev` runs on the host and reaches MinIO at localhost:9000.
+      - '127.0.0.1:9000:9000'
       - '127.0.0.1:9001:9001'
     volumes:
       - icore_minio_data:/data
@@ -42,6 +44,26 @@ services:
       test: ['CMD', 'mc', 'ready', 'local']
       interval: 5s
       retries: 10
+    networks: [icore]
+
+  # One-shot: creates the uploads bucket (the storage strategy never does). Only useful with
+  # STORAGE_PROVIDER=minio; start it with `docker compose up -d minio minio-bucket`.
+  minio-bucket:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    restart: 'no'
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >
+        mc alias set local http://minio:9000 "$${MINIO_ACCESS_KEY:-icore}" "$${MINIO_SECRET_KEY:-change-me-minio}" &&
+        mc mb --ignore-existing "local/$${MINIO_BUCKET:-icore-uploads}"
+    environment:
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-icore}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-change-me-minio}
+      MINIO_BUCKET: ${MINIO_BUCKET:-icore-uploads}
     networks: [icore]
 
   auth:

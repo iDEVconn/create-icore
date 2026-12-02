@@ -137,3 +137,37 @@ describe('collectOptions --yes in an interactive terminal', () => {
     expect(clack.select).not.toHaveBeenCalled();
   });
 });
+
+describe('--local preset', () => {
+  it('parseFlags reads --local without consuming the next argument', () => {
+    const f = parseFlags(['--local', 'my-app']);
+    expect(f.local).toBe(true);
+    expect(f.projectName).toBe('my-app');
+  });
+
+  it('selects postgres auth + db and MinIO uploads, never opening a prompt', async () => {
+    const o = await collectOptions({
+      argv: ['my-app', '--local', '--yes', '--no-git', '--no-install'],
+      cwd: '.',
+    });
+    expect([o.authProvider, o.dbProvider, o.upload]).toEqual(['postgres', 'postgres', 'minio']);
+    expect(clack.select).not.toHaveBeenCalled();
+  });
+
+  it('lets an explicit flag win over the preset', async () => {
+    const o = await collectOptions({
+      argv: ['my-app', '--local', '--upload=none', '--yes', '--no-git', '--no-install'],
+      cwd: '.',
+    });
+    expect([o.authProvider, o.dbProvider, o.upload]).toEqual(['postgres', 'postgres', 'none']);
+  });
+
+  it('is ignored on Cloudflare (no Postgres or MinIO there)', async () => {
+    const o = await collectOptions({
+      argv: ['my-app', '--local', '--host=cloudflare', '--yes', '--no-git', '--no-install'],
+      cwd: '.',
+    });
+    expect(o.authProvider).not.toBe('postgres');
+    expect(o.upload).not.toBe('minio');
+  });
+});

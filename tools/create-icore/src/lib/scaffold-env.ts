@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { hostedServices, isMonolith, type CreateIcoreOptions } from './options.js';
@@ -250,6 +251,11 @@ function monolithDevProjects(opts: CreateIcoreOptions): string[] {
   return projects;
 }
 
+/** Credentials of the compose `postgres` service (docker-compose.yml defaults). */
+export const LOCAL_POSTGRES_URL = 'postgresql://icore:icore@localhost:5432/icore';
+/** Default root password of the compose `minio` service. */
+const LOCAL_MINIO_SECRET = 'change-me-minio';
+
 export async function writeAuthEnv(targetDir: string, opts: CreateIcoreOptions): Promise<void> {
   const envExample = join(targetDir, 'apps/microservices/auth/.env.example');
   const env = await readFile(envExample, 'utf8');
@@ -262,8 +268,7 @@ export async function writeAuthEnv(targetDir: string, opts: CreateIcoreOptions):
       '\nMONGODB_URI=mongodb://localhost:27017/icore-auth\nJWT_SECRET=change-me-in-production\n';
   }
   if (opts.authProvider === 'postgres') {
-    next +=
-      '\nPOSTGRES_URL=postgresql://user:pass@localhost:5432/icore\nJWT_SECRET=change-me-in-production\n';
+    next += `\nPOSTGRES_URL=${LOCAL_POSTGRES_URL}\nJWT_SECRET=${randomBytes(32).toString('hex')}\n`;
   }
   await writeFile(join(targetDir, 'apps/microservices/auth/.env'), next);
 }
@@ -278,6 +283,10 @@ export async function writeUploadEnv(targetDir: string, opts: CreateIcoreOptions
   next = uncommentTransportEnv(next, 'UPLOAD', opts.transport);
   if (opts.upload === 'mongodb') {
     next += '\nMONGODB_URI=mongodb://localhost:27017/icore-upload\n';
+  }
+  if (opts.upload === 'minio') {
+    // The compose `minio` service's root password default; the key must match it to log in.
+    next = next.replace(/^MINIO_SECRET_KEY=.*$/m, `MINIO_SECRET_KEY=${LOCAL_MINIO_SECRET}`);
   }
   if (opts.upload === 'r2') {
     next +=
@@ -342,7 +351,7 @@ export async function writeRootEnv(targetDir: string, opts: CreateIcoreOptions):
     lines.push(``);
   }
   if (opts.dbProvider === 'postgres') {
-    lines.push(`POSTGRES_URL=postgresql://user:pass@localhost:5432/icore`);
+    lines.push(`POSTGRES_URL=${LOCAL_POSTGRES_URL}`);
     lines.push(``);
   }
   if (opts.dbProvider === 'd1') {
