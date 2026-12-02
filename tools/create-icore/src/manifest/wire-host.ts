@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { hostOf, type CreateIcoreOptions } from '../lib/options.js';
+import { architectureOf, hostOf, type CreateIcoreOptions } from '../lib/options.js';
 
 /** Which hosted features this project has (mirrors what the generator keeps on disk). */
 function features(opts: CreateIcoreOptions) {
@@ -61,6 +61,36 @@ export const FEATURES_REGISTER_THROTTLER_GUARD = ${f.auth};
 /** The microservices started next to the gateway; \`<PREFIX>_TRANSPORT=local\` wires each to it. */
 export const MICROSERVICES: { prefix: string; module: Type<unknown> }[] = [
   ${services.join(',\n  ')}
+];
+`;
+}
+
+/**
+ * `apps/monolith/src/hosted-apps.ts`: the microservices the monolith starts next to the gateway,
+ * for the chosen features only (a pruned service's module must not be imported).
+ */
+export function renderMonolithHostedApps(opts: CreateIcoreOptions): string {
+  const f = features(opts);
+  const imports: string[] = [];
+  const services: string[] = [];
+  const add = (prefix: string, alias: string, dir: string) => {
+    imports.push(
+      `import { AppModule as ${alias} } from '../../microservices/${dir}/src/app/app.module';`,
+    );
+    services.push(`{ prefix: '${prefix}', module: ${alias} }`);
+  };
+  if (f.auth) add('AUTH', 'AuthMsModule', 'auth');
+  if (f.upload) add('UPLOAD', 'UploadMsModule', 'upload');
+  if (f.notes) add('NOTES', 'NotesMsModule', 'notes');
+  return `// The monolith hosts these microservices' own modules in the gateway's process. This is the ONLY
+// file that imports a microservice's source; \`create-icore\` rewrites it for a project with fewer
+// features. \`start.ts\` reads the list and never names a service itself.
+import type { Type } from '@nestjs/common';
+${imports.join('\n')}
+
+/** The microservices started next to the gateway; \`<PREFIX>_TRANSPORT=local\` wires each to it. */
+export const MICROSERVICES: { prefix: string; module: Type<unknown> }[] = [
+  ${services.join(',\n  ')},
 ];
 `;
 }
@@ -173,9 +203,16 @@ function renderDevVars(opts: CreateIcoreOptions): string {
 /**
  * Specialises the generic `apps/worker` for the chosen features: the hosted module lists, the
  * wrangler vars and D1 binding, the local secrets template, the dev port the client proxies to
- * and the root `dev` script. A no-op for the Node host.
+ * and the root `dev` script. A no-op for the Node host, except that `--architecture=monolith` rewrites `apps/monolith`'s hosted list.
  */
 export async function writeHostWiring(targetDir: string, opts: CreateIcoreOptions): Promise<void> {
+  if (architectureOf(opts) === 'monolith' && hostOf(opts) !== 'cloudflare') {
+    await writeFile(
+      join(targetDir, 'apps/monolith/src/hosted-apps.ts'),
+      renderMonolithHostedApps(opts),
+    );
+    return;
+  }
   if (hostOf(opts) !== 'cloudflare') return;
   const worker = join(targetDir, 'apps/worker');
 

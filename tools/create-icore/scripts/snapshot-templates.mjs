@@ -19,6 +19,7 @@ const PATHS_TO_COPY = [
   'apps/microservices/ai-orchestrator',
   'apps/microservices/ai-orchestrator-e2e',
   'apps/worker',
+  'apps/monolith',
   'apps/templates',
   'libs',
   'tsconfig.base.json',
