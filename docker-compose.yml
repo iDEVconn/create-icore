@@ -29,7 +29,7 @@ services:
   # harmless idle container otherwise. S3 API port stays internal to the
   # compose network; only the admin console is exposed to the host.
   minio:
-    image: minio/minio:latest
+    image: cgr.dev/chainguard/minio:latest
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-icore}
@@ -49,7 +49,7 @@ services:
   # One-shot: creates the uploads bucket (the storage strategy never does). Only useful with
   # STORAGE_PROVIDER=minio; start it with `docker compose up -d minio minio-bucket`.
   minio-bucket:
-    image: minio/mc:latest
+    image: cgr.dev/chainguard/minio:latest
     depends_on:
       minio:
         condition: service_healthy
