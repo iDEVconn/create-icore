@@ -69,6 +69,7 @@ The CLI prompts (interactive) or accepts flags (non-interactive) for:
 | **Microservices** | Add NestJS services via `yarn nx g @icore/workspace-plugin:microservice <name>` or Python services via `yarn nx g @icore/workspace-plugin:python-service <name>` (see [NestJS guide](./docs/articles/microservice-plugin.md) / [Python guide](./docs/articles/python-microservice-plugin.md)) |
 
 Every option, which combinations are legal and what ends up on disk: [`docs/runbooks/create-icore-blueprint-options.md`](./docs/runbooks/create-icore-blueprint-options.md).
+What CI actually proves for each option (booted, typechecked or unit-tested only): [`docs/runbooks/support-tiers.md`](./docs/runbooks/support-tiers.md).
 
 After scaffolding:
 
