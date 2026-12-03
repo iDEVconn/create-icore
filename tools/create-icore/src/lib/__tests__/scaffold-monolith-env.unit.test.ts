@@ -202,7 +202,7 @@ describe('monolith README and AGENTS text', () => {
   it('keeps the microservices project text byte-identical', async () => {
     await gen({ architecture: 'microservices', jobs: 'bullmq', payment: 'paypal' }, async (dir) => {
       expect(sha(await read(dir, 'README.md'))).toBe(
-        'c7977f032b8eb4e23198ecbaf368a468fd0ae21c9149c4c30d4a72e4cc59abe6',
+        '8cb5054318f4cd3e1b1608b71eed9b71eda61b238af5d55e8600610d3d1416fa',
       );
       expect(sha(await read(dir, 'AGENTS.md'))).toBe(
         '39328b958f46e1e922de1d42eb1d102eee4c194999ffe6a14334f3c60b143b99',

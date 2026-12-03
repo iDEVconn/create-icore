@@ -61,7 +61,7 @@ const NEUTRAL_PROFILE = [
 
 /** Pins the 401 path of createIcoreApi (#417); ships with every client UI. */
 // Written whenever a chosen provider needs credentials from a dashboard (supabase upload here).
-const NEUTRAL_SETUP = ['docs/SETUP.md'];
+const NEUTRAL_SETUP = ['docs/SETUP.md', 'docs/QUICKSTART.md'];
 
 const NEUTRAL_CLIENT = ['libs/template-shared/src/lib/api/__tests__/create-api.401.unit.test.ts'];
 

@@ -2,6 +2,8 @@
 
 Scaffold a new iCore monorepo project in seconds.
 
+> New here? The five-minute path with no external account: [`docs/QUICKSTART.md`](https://github.com/iDEVconn/create-icore/blob/main/docs/QUICKSTART.md) (`--local`).
+
 ## Usage
 
 ```bash

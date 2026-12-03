@@ -219,6 +219,8 @@ ${hasClient ? `| UI | ${uiLabel} + TanStack Router + Query |\n| i18n | i18next (
 
 ## Quick start
 
+Shortest path: [\`docs/QUICKSTART.md\`](./docs/QUICKSTART.md).
+
 \`\`\`bash
 # 1. Fill in provider credentials
 ${mono ? '#    apps/monolith/.env             (one file for the gateway and the hosted services)\n' : `${opts.authProvider !== 'none' ? '#    apps/microservices/auth/.env\n' : ''}${opts.upload !== 'none' ? '#    apps/microservices/upload/.env\n' : ''}`}${hasClient ? '#    apps/client/.env               (VITE_API_URL — already defaults to /api)\n' : ''}

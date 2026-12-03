@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { writeSetupGuide } from './credential-hints.js';
+import { writeQuickstart } from './quickstart.js';
 import { hostOf, type CreateIcoreOptions, type AuthBackend } from './options.js';
 import {
   rewriteRootPackageJson,
@@ -363,6 +364,7 @@ export async function scaffold(
   // After cleanupUnusedFeatures stripped the gateway .env of removed services.
   await writeMonolithEnv(opts.targetDir, opts);
   await writeSetupGuide(opts.targetDir, opts);
+  await writeQuickstart(opts.targetDir, opts);
 
   await writeBlueprintJson(opts.targetDir, opts);
   await writeServiceBlueprints(opts.targetDir, opts);
