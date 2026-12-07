@@ -9,16 +9,16 @@
     "@icore/shared": "*",
     "@nestjs/common": "^12.6.3",
     "@nestjs/config": "^12.1.1",
-    "bullmq": "^6.7.10",
-    "ioredis": "^6.1.0",
+    "bullmq": "^6.7.12",
+    "ioredis": "^6.1.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "tslib": "^2.9.1"
   },
   "devDependencies": {
-    "@nx/vite": "24.1.0",
+    "@nx/vite": "24.1.1",
     "jsonc-eslint-parser": "^3.3.2",
-    "vite": "^8.4.0",
+    "vite": "^8.4.1",
     "vitest": "~5.1.2"
   }
 }

@@ -11,13 +11,13 @@
     "@nestjs/config": "^12.1.1",
     "@nestjs/mongoose": "^12.0.2",
     "mongodb-memory-server": "^11.4.0",
-    "mongoose": "^9.13.1",
+    "mongoose": "^9.13.2",
     "tslib": "^2.9.1"
   },
   "devDependencies": {
-    "@nx/vite": "24.1.0",
+    "@nx/vite": "24.1.1",
     "jsonc-eslint-parser": "^3.3.2",
-    "vite": "^8.4.0",
+    "vite": "^8.4.1",
     "vitest": "~5.1.2"
   }
 }
