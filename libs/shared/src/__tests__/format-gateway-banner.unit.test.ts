@@ -20,6 +20,15 @@ describe('formatGatewayBanner', () => {
     expect(banner).not.toContain('3001:3001');
   });
 
+  it('strips any number of trailing slashes from an origin with a port', () => {
+    const banner = formatGatewayBanner({
+      port: 3001,
+      origin: `http://localhost:3001${'/'.repeat(50_000)}`,
+      services,
+    });
+    expect(banner).toContain('Gateway listening on  http://localhost:3001/api');
+  });
+
   it('keeps an origin on a default port as given', () => {
     const banner = formatGatewayBanner({ port: 3001, origin: 'https://api.example.com', services });
     expect(banner).toContain('https://api.example.com:3001/api');

@@ -48,6 +48,13 @@ export function formatEnvBanner(opts: {
   return `\n${top}\n${body}\n${bot}`;
 }
 
+/** Linear trim; a `/\/+$/` regex backtracks quadratically on long runs of slashes. */
+function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === '/') end--;
+  return value.slice(0, end);
+}
+
 function originHasPort(origin: string): boolean {
   try {
     return new URL(origin).port !== '';
@@ -70,7 +77,7 @@ export function formatGatewayBanner(opts: {
 }): string {
   const { port, origin, services, swagger = true } = opts;
   const lines: string[] = [];
-  const base = originHasPort(origin) ? origin.replace(/\/+$/, '') : `${origin}:${port}`;
+  const base = originHasPort(origin) ? trimTrailingSlashes(origin) : `${origin}:${port}`;
   lines.push(`Gateway listening on  ${base}/api`);
   if (swagger) lines.push(`Swagger UI            ${base}/api/docs`);
   lines.push('');
