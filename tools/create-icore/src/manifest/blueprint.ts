@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { hostOf, type CreateIcoreOptions } from '../lib/options.js';
+import { architectureOf, hostOf, type CreateIcoreOptions } from '../lib/options.js';
 import { readSelfVersion } from '../lib/prompts.js';
 
 export interface BlueprintJson {
@@ -8,6 +8,8 @@ export interface BlueprintJson {
   projectName: string;
   /** Where the project runs (`node` | `cloudflare`); absent in blueprints written before the option existed. */
   host?: string;
+  /** `microservices` | `monolith`; absent in blueprints written before the option existed (= microservices). */
+  architecture?: string;
   authProvider: string;
   dbProvider: string;
   upload: string;
@@ -39,6 +41,7 @@ export async function writeBlueprintJson(
     schemaVersion: 1,
     projectName: opts.projectName,
     host: hostOf(opts),
+    architecture: architectureOf(opts),
     authProvider: opts.authProvider,
     dbProvider: opts.dbProvider,
     upload: opts.upload,

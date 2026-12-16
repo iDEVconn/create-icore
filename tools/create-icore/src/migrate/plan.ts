@@ -1,4 +1,5 @@
 import semver from 'semver';
+import type { BlueprintJson } from '../manifest/blueprint.js';
 import type { RegistryEntry, RegistryFile } from '../migrations/build-registry.js';
 
 /**
@@ -24,4 +25,27 @@ export function computePlan(
       }),
     )
     .sort((a, b) => semver.compare(a.version, b.version));
+}
+
+export function highestVersion(registry: RegistryFile): string {
+  return registry.entries.reduce(
+    (max, e) => (semver.gt(e.version, max) ? e.version : max),
+    '0.0.0',
+  );
+}
+
+/** The blueprint's axis selections, as `computePlan` matches them. */
+export function projectAxesFromBlueprint(blueprint: BlueprintJson): Record<string, string> {
+  return {
+    authProvider: blueprint.authProvider,
+    dbProvider: blueprint.dbProvider,
+    upload: blueprint.upload,
+    payment: blueprint.payment,
+    jobs: blueprint.jobs,
+    example: blueprint.example,
+    ui: blueprint.ui,
+    // Blueprints written before the api axis existed are REST-only projects.
+    api: blueprint.api ?? 'rest',
+    transport: blueprint.transport,
+  };
 }

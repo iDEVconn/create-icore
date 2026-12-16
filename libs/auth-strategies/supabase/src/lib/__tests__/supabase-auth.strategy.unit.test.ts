@@ -277,3 +277,72 @@ describe('SupabaseAuthStrategy — updateProfile()', () => {
     expect(await strategy.getProfile(session.user.id)).toEqual({ name: null });
   });
 });
+
+describe('SupabaseAuthStrategy — signIn() error classification', () => {
+  // GoTrue / supabase-js error shapes. A plain Error is scrubbed to "Internal server
+  // error" by Nest's RPC filter, so the gateway answered 500 for a wrong password.
+  const clientFailingWith = (error: Record<string, unknown>) =>
+    ({
+      auth: {
+        signInWithPassword: async () => ({ data: { user: null, session: null }, error }),
+      },
+    }) as unknown as SupabaseClient;
+
+  const rpcCode = async (error: Record<string, unknown>): Promise<unknown> => {
+    const strategy = new SupabaseAuthStrategy({ client: clientFailingWith(error) });
+    const err = await strategy.signIn('a@x.com', 'pw').catch((e: unknown) => e);
+    return err instanceof RpcException ? err.getError() : err;
+  };
+
+  it("wrong password (GoTrue code) -> RpcException('invalid_credentials')", async () => {
+    expect(
+      await rpcCode({
+        name: 'AuthApiError',
+        message: 'Invalid login credentials',
+        status: 400,
+        code: 'invalid_credentials',
+      }),
+    ).toBe('invalid_credentials');
+  });
+
+  it('wrong password from an older GoTrue without a code is still invalid_credentials', async () => {
+    expect(
+      await rpcCode({ name: 'AuthApiError', message: 'Invalid login credentials', status: 400 }),
+    ).toBe('invalid_credentials');
+  });
+
+  it("unreachable provider (status 0) -> RpcException('auth_provider_unavailable')", async () => {
+    expect(
+      await rpcCode({ name: 'AuthRetryableFetchError', message: 'fetch failed', status: 0 }),
+    ).toBe('auth_provider_unavailable');
+  });
+
+  it("rejected API key (401) -> RpcException('auth_provider_unavailable')", async () => {
+    expect(await rpcCode({ name: 'AuthApiError', message: 'Invalid API key', status: 401 })).toBe(
+      'auth_provider_unavailable',
+    );
+  });
+
+  it("provider 5xx -> RpcException('auth_provider_unavailable')", async () => {
+    expect(await rpcCode({ name: 'AuthApiError', message: 'boom', status: 502 })).toBe(
+      'auth_provider_unavailable',
+    );
+  });
+
+  it('keeps email_not_confirmed', async () => {
+    expect(
+      await rpcCode({
+        name: 'AuthApiError',
+        message: 'Email not confirmed',
+        status: 400,
+        code: 'email_not_confirmed',
+      }),
+    ).toBe('email_not_confirmed');
+  });
+
+  it('an unrecognised error stays a plain Error (a real 500, not mislabelled)', async () => {
+    const err = await rpcCode({ name: 'AuthApiError', message: 'weird', status: 418 });
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(RpcException);
+  });
+});

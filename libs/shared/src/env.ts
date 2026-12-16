@@ -48,19 +48,38 @@ export function formatEnvBanner(opts: {
   return `\n${top}\n${body}\n${bot}`;
 }
 
+/** Linear trim; a `/\/+$/` regex backtracks quadratically on long runs of slashes. */
+function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === '/') end--;
+  return value.slice(0, end);
+}
+
+function originHasPort(origin: string): boolean {
+  try {
+    return new URL(origin).port !== '';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Returns a boxed startup info banner listing every MS the gateway will
  * connect to, reading the current transport env vars.
  */
 export function formatGatewayBanner(opts: {
   port: number;
+  /** `API_ORIGIN`: with or without a port (compose sets `http://localhost:3001`). */
   origin: string;
   services: Array<{ name: string; prefix: string }>;
+  /** Show the Swagger line; pass false where Swagger is off (production). Default true. */
+  swagger?: boolean;
 }): string {
-  const { port, origin, services } = opts;
+  const { port, origin, services, swagger = true } = opts;
   const lines: string[] = [];
-  lines.push(`Gateway listening on  ${origin}:${port}/api`);
-  lines.push(`Swagger UI            ${origin}:${port}/api/docs`);
+  const base = originHasPort(origin) ? trimTrailingSlashes(origin) : `${origin}:${port}`;
+  lines.push(`Gateway listening on  ${base}/api`);
+  if (swagger) lines.push(`Swagger UI            ${base}/api/docs`);
   lines.push('');
   lines.push('Microservice transports:');
   for (const { name, prefix } of services) {
@@ -89,4 +108,33 @@ export function formatGatewayBanner(opts: {
   const bot = `╚═${'═'.repeat(width)}═╝`;
   const body = lines.map((l) => `║ ${l.padEnd(width)} ║`).join('\n');
   return `\n${top}\n${body}\n${bot}`;
+}
+
+/**
+ * Boot-time guard for the gateway<->auth MS HMAC secret. In production an empty
+ * `AUTH_TCP_SECRET` makes `HmacAuthGuard` reject EVERY request at runtime while the
+ * process looks healthy, so the standalone entry points call this and refuse to start.
+ * Outside production it is a no-op (the guard only warns once and lets traffic through).
+ * Call from the process entry (`main.ts`), not from a module: a Worker host injects its
+ * env per request, not at module init.
+ */
+export function assertAuthTcpSecret(
+  service: string,
+  envPath: string,
+  env: Record<string, string | undefined> = process.env,
+): void {
+  if (env['NODE_ENV'] !== 'production') return;
+  if (env['AUTH_TCP_SECRET']?.trim()) return;
+  throw new Error(
+    formatEnvBanner({
+      service,
+      provider: 'AUTH_TCP_SECRET',
+      missing: ['AUTH_TCP_SECRET'],
+      envPath,
+      headline: `⛔  ${service} — AUTH_TCP_SECRET is required in production, refusing to start`,
+    }) +
+      '\nWithout it every request to the auth MS would be rejected at runtime. Use the SAME value ' +
+      'on the gateway and the auth MS.\nGenerate one with:\n' +
+      `  node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`,
+  );
 }

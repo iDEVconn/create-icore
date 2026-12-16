@@ -95,10 +95,10 @@ export class MongoDbAuthStrategy implements AuthStrategy {
 
   async signIn(email: string, password: string): Promise<AuthSession> {
     const user = await this.userModel.findOne({ email }).exec();
-    if (!user || !user.passwordHash) throw new Error('invalid_credentials');
+    if (!user || !user.passwordHash) throw new RpcException('invalid_credentials');
 
     const isValid = await bcrypt.compare(password, user.passwordHash);
-    if (!isValid) throw new Error('invalid_credentials');
+    if (!isValid) throw new RpcException('invalid_credentials');
 
     return this.createSession(user);
   }

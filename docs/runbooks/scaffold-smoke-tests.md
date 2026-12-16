@@ -63,6 +63,30 @@ a combo doesn't generate are trimmed automatically.
 
 - Catches lockfile / dependency-pruning / package-manager-runner breakage and
   **runtime** crashes.
+- **Test phase** (install mode, on by default, `--test=false` skips): after build and
+  lint it runs `nx run-many -t test` over the **whole generated workspace**, which is what a
+  user's `yarn test` does. It must be green with no Redis and no network. This is the gate
+  that caught `Cannot find package 'redis-memory-server'` in every fresh project (the
+  maintainer-only Redis tests are now excluded from scaffolds in `manifest/resolve.ts`).
+- **Doctor step** (install mode, after the test phase and before boot, whether or not `--run` is
+  passed): runs the built `dist/cli.js doctor` in the generated project and prints the report.
+  Exit 1 (any `ERROR`) fails the smoke; warnings are allowed because a fresh project has
+  placeholder provider credentials. Needs `yarn nx build create-icore` first. It runs before the boot
+  phase, so it also runs in an install run without `--run` (which needs no free ports).
+- **Gateway probes** (`scripts/smoke-probes.mjs`, unit-tested in
+  `smoke-probes.unit.test.mjs`): "the services stayed up" is not "the product works", so after
+  the boot window the smoke talks to the booted gateway.
+  - `api=graphql|both`: `{ health }` answers on `/api/graphql`, and with auth an anonymous
+    `{ me }` is 401.
+  - auth + `--session=memory`: the first-user login journey over REST. Login as an unknown user
+    must be `401 invalid_credentials` (it was a generic 500: a plain `Error` from the strategy
+    is scrubbed by Nest's RPC filter and the gateway cannot map it), then register, login (an
+    `icore_sid` cookie), `GET /api/auth/session` with it (`200`: session store, `AuthGuard` and
+    the auth MS round trip), and a wrong password (`401`). Services boot on the in-memory
+    fake because the smoke has no provider keys, so this exercises the gateway, guards and
+    session store, not a real provider. `--session=memory` only because the redis default needs
+    a Redis service the job does not have. `auth-burst` allows 10 requests a minute and the
+    journey sends 5, so after the first answer nothing is retried.
 - Non-blocking — run it from the Actions tab before promoting `dev → main`.
 
 Run locally:
@@ -73,6 +97,54 @@ cd tools/create-icore && npm run smoke:run            # default combo, npm
 node scripts/smoke-scaffold.mjs --auth=firebase --db=firebase --upload=firebase \
   --pm=pnpm --mode=install --run --run-seconds=25
 ```
+
+### Monolith legs
+
+`--architecture=monolith` is supported by `smoke-scaffold.mjs`. It builds `monolith` too (added to
+the project list) and, for the boot phase, replaces `api`, `auth`, `upload`, `notes` with the one
+`monolith` service, keeping only the requested `payment`, `jobs`, `ai-orchestrator`. Only the
+gateway port is checked for being free (auth is in-process). The probes run against the single
+gateway port exactly as for the split project (login probe: auth + `--session=memory`).
+
+- Layer A: `monolith-supabase` in `pipeline.yml` shard 1 (typecheck, includes `apps/monolith`).
+- Nightly: `monolith-supabase-memory-shadcn` in `scaffold-smoke-matrix.yml`.
+- Local install run without ports (build, lint, tests, doctor):
+  `node tools/create-icore/scripts/smoke-scaffold.mjs --architecture=monolith --auth=supabase --db=supabase --upload=none --session=memory --pm=yarn --mode=install`
+- Local boot run (needs only the gateway port 3001 free for a monolith, since auth is in-process; the client port too if `--ui` is not `none`): the same command plus `--run --run-seconds=90`.
+- Manual check, not automated: in a scaffolded monolith project run `yarn dev`, edit a file under
+  `apps/microservices/auth/src` and confirm the monolith rebuilds and restarts.
+
+The install smoke found one real bug on its first run: a `--api=rest` monolith kept the
+`graphql` alias in `apps/monolith/vitest.config.mts` and Nx could not load the project graph
+(fixed in `wire-api.ts`, pinned in `scaffold-monolith.unit.test.ts`).
+
+## Soak policy
+
+"Soak" is how long the booted services are watched (`--run-seconds`) before the smoke calls them
+healthy. What the window can and cannot prove:
+
+- It catches a service that **exits or logs a crash marker** while building and starting: missing
+  `.env` handling, a dependency the package manager did not hoist, a broker that is down. It does
+  not measure leaks, throughput or message delivery, so a longer window does not buy those.
+- A crash exits the run early, so a generous window only costs time on healthy legs.
+
+| Where                                      | `--run-seconds` | Why                                                                                                        |
+| ------------------------------------------ | --------------- | ---------------------------------------------------------------------------------------------------------- |
+| Layer A (every PR)                         | no boot         | Typecheck only.                                                                                            |
+| Nightly matrix (`main`, scheduled)         | 90              | 25 s was a false green on slow runners (services still building). A full nightly takes about 4.5 minutes.  |
+| Manual dispatch before promoting `dev`     | 90 by default   | The nightly never sees `dev`; dispatch the workflow on the `dev` branch from the Actions tab first.        |
+| After touching transport, sessions or jobs | 300             | Slow-start failures (reconnect loops, lock timeouts) need minutes, not seconds. Set the input at dispatch. |
+
+Rules:
+
+1. **Never shorten the window** to speed up a leg. If a leg is slow, fix the leg.
+2. **Before `dev → main`**, run `Scaffold Smoke Matrix` on `dev` (Actions → Run workflow → branch `dev`).
+   Promote only on green, or with every red leg explained.
+3. **A red nightly on `main` is a release blocker for the next promotion**, not a flake to rerun until
+   green: rerun once to tell an infrastructure blip from a defect, and open a bug branch for a
+   defect the same day.
+4. **Change the window in one place**: the `run-seconds` dispatch input of
+   `scaffold-smoke-matrix.yml` (default 90). Do not hard-code another number in a step.
 
 ## Known findings
 

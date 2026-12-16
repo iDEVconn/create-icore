@@ -145,7 +145,7 @@ describe('writeRootEnv', () => {
     await writeRootEnv(dir, { ...baseOpts, targetDir: dir, dbProvider: 'postgres' });
     const env = await readFile(join(dir, '.env'), 'utf8');
     expect(env).toContain('DB_PROVIDER=postgres');
-    expect(env).toContain('POSTGRES_URL=postgresql://user:pass@localhost:5432/icore');
+    expect(env).toContain('POSTGRES_URL=postgresql://icore:icore@localhost:5432/icore');
   });
 
   it('appends the three D1_* keys to the root .env when dbProvider=d1 (ai-orchestrator/notes fallback)', async () => {
@@ -747,13 +747,24 @@ describe('removeAuthOnlyPaths + applyAuthNoneVariants + removeAuthTsconfigPaths 
     expect(src).toContain('LayoutHeader');
   });
 
-  it('applyAuthNoneVariants: writes main.ts without cookie-parser', async () => {
-    await applyAuthNoneVariants(authDir, 'shadcn');
-    const src = await readFile(join(authDir, 'apps/api/src/main.ts'), 'utf8');
-    expect(src).not.toContain('cookie-parser');
-    expect(src).not.toContain('cookieParser');
-    expect(src).toContain('AppModule');
-    expect(src).toContain('NestFactory');
+  it('removeAuthOnlyPaths: strips the cookie parser from the shared gateway setup', async () => {
+    const file = join(authDir, 'apps/api/src/configure-gateway.ts');
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(
+      file,
+      "import cookieParser from 'cookie-parser';\nexport function configureGateway() {\n  app.use(cookieParser());\n  app.enableCors();\n}\n",
+    );
+    await removeAuthOnlyPaths(authDir);
+    const src = await readFile(file, 'utf8');
+    expect(src).not.toMatch(/cookie/i);
+    expect(src).toContain('app.enableCors()');
+  });
+
+  it('removeAuthOnlyPaths: fails loudly when configure-gateway.ts no longer matches the strip', async () => {
+    const file = join(authDir, 'apps/api/src/configure-gateway.ts');
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, "import cookieParser from 'cookie-parser';\nconst p = cookieParser;\n");
+    await expect(removeAuthOnlyPaths(authDir)).rejects.toThrow('stripCookieParser');
   });
 
   it('applyAuthNoneVariants: prunes only the abilities export from libs/shared/src/index.ts', async () => {
@@ -1238,8 +1249,8 @@ describe('writeAuthEnv — broker transport env', () => {
   it('appends POSTGRES_URL and JWT_SECRET when authProvider=postgres', async () => {
     await writeAuthEnv(dir, { ...baseOpts, targetDir: dir, authProvider: 'postgres' });
     const env = await readFile(join(dir, 'apps/microservices/auth/.env'), 'utf8');
-    expect(env).toContain('POSTGRES_URL=postgresql://user:pass@localhost:5432/icore');
-    expect(env).toContain('JWT_SECRET=change-me-in-production');
+    expect(env).toContain('POSTGRES_URL=postgresql://icore:icore@localhost:5432/icore');
+    expect(env).toMatch(/^JWT_SECRET=[0-9a-f]{64}$/m);
   });
 
   it('does not append POSTGRES_URL when authProvider is not postgres', async () => {

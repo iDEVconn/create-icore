@@ -1,0 +1,5 @@
+# Default reviewer for everything. GitHub requests a review from the listed owner on every pull
+# request that touches a matching path; with no branch protection or ruleset it requests, it does
+# not block. Later matching lines override earlier ones, so a path that needs a different owner
+# gets its own line below.
+*       @teamco

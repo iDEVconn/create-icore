@@ -187,6 +187,7 @@ export const MANIFEST = {
         'apps/client/src/components/notes',
         'apps/client/src/routes/_dashboard/notes.tsx',
         'apps/client/src/queries/notes.ts',
+        'Dockerfile.ms-notes',
       ],
       deps: { '@icore/notes-client': '*', '@casl/ability': '^7.0.0' },
       tsPaths: { '@icore/notes-client': ['libs/notes-client/src/index.ts'] },
@@ -194,6 +195,7 @@ export const MANIFEST = {
       gatewayService: { name: 'notes', prefix: 'NOTES' },
       clientNav: { route: '/notes', labelKey: 'nav.notes', iconName: 'notes' },
       toolFiles: ['tools/remove-notes.mjs'],
+      dockerService: 'notes',
     },
     payment: {
       libDirs: [
@@ -271,6 +273,16 @@ export const MANIFEST = {
       // The Worker app and nothing else: the Durable Object stores, the `local` transport and the
       // D1 binding all live in libs that other units already ship.
       libDirs: ['apps/worker'],
+      deps: {},
+      tsPaths: {},
+    },
+  },
+  architecture: {
+    monolith: {
+      // The Node host that runs the gateway and the microservices in one process; only
+      // `--architecture=monolith` ships it (and its image). Everything it imports is shipped by
+      // other units.
+      libDirs: ['apps/monolith', 'Dockerfile.monolith'],
       deps: {},
       tsPaths: {},
     },

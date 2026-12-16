@@ -1,6 +1,7 @@
+import { randomBytes } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { CreateIcoreOptions } from './options.js';
+import { hostedServices, isMonolith, type CreateIcoreOptions } from './options.js';
 
 // Injected at build time by tsup (see tsup.config.ts define block).
 declare const ICORE_OWN_VERSION: string;
@@ -228,9 +229,32 @@ export async function rewriteRootPackageJson(
     const scripts = (pkg as { scripts?: Record<string, string> }).scripts;
     if (scripts) delete scripts['remove-notes'];
   }
+  const scripts = (pkg as { scripts?: Record<string, string> }).scripts;
+  if (scripts?.['dev'] && isMonolith(opts)) {
+    // `dev` runs one process for the gateway + hosted services, plus the client and the services
+    // that stay separate; the classic one-process-per-service command stays as `dev:services`.
+    const serveAll = scripts['dev'];
+    scripts['dev'] = `${serveAll} -p ${monolithDevProjects(opts).join(',')}`;
+    scripts['dev:services'] = `${serveAll} --exclude=monolith`;
+  }
 
   await writeFile(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
 }
+
+/** Nx projects `dev` serves in a monolith project: the host, the client, the separate services. */
+function monolithDevProjects(opts: CreateIcoreOptions): string[] {
+  const projects = ['monolith'];
+  if (opts.ui !== 'none') projects.push('client');
+  if (opts.payment !== 'none') projects.push('payment');
+  if (opts.jobs !== 'none') projects.push('jobs');
+  if (opts.ai !== 'none') projects.push('ai-orchestrator');
+  return projects;
+}
+
+/** Credentials of the compose `postgres` service (docker-compose.yml defaults). */
+export const LOCAL_POSTGRES_URL = 'postgresql://icore:icore@localhost:5432/icore';
+/** Default root password of the compose `minio` service. */
+const LOCAL_MINIO_SECRET = 'change-me-minio';
 
 export async function writeAuthEnv(targetDir: string, opts: CreateIcoreOptions): Promise<void> {
   const envExample = join(targetDir, 'apps/microservices/auth/.env.example');
@@ -244,8 +268,7 @@ export async function writeAuthEnv(targetDir: string, opts: CreateIcoreOptions):
       '\nMONGODB_URI=mongodb://localhost:27017/icore-auth\nJWT_SECRET=change-me-in-production\n';
   }
   if (opts.authProvider === 'postgres') {
-    next +=
-      '\nPOSTGRES_URL=postgresql://user:pass@localhost:5432/icore\nJWT_SECRET=change-me-in-production\n';
+    next += `\nPOSTGRES_URL=${LOCAL_POSTGRES_URL}\nJWT_SECRET=${randomBytes(32).toString('hex')}\n`;
   }
   await writeFile(join(targetDir, 'apps/microservices/auth/.env'), next);
 }
@@ -260,6 +283,10 @@ export async function writeUploadEnv(targetDir: string, opts: CreateIcoreOptions
   next = uncommentTransportEnv(next, 'UPLOAD', opts.transport);
   if (opts.upload === 'mongodb') {
     next += '\nMONGODB_URI=mongodb://localhost:27017/icore-upload\n';
+  }
+  if (opts.upload === 'minio') {
+    // The compose `minio` service's root password default; the key must match it to log in.
+    next = next.replace(/^MINIO_SECRET_KEY=.*$/m, `MINIO_SECRET_KEY=${LOCAL_MINIO_SECRET}`);
   }
   if (opts.upload === 'r2') {
     next +=
@@ -324,7 +351,7 @@ export async function writeRootEnv(targetDir: string, opts: CreateIcoreOptions):
     lines.push(``);
   }
   if (opts.dbProvider === 'postgres') {
-    lines.push(`POSTGRES_URL=postgresql://user:pass@localhost:5432/icore`);
+    lines.push(`POSTGRES_URL=${LOCAL_POSTGRES_URL}`);
     lines.push(``);
   }
   if (opts.dbProvider === 'd1') {
@@ -396,12 +423,82 @@ export async function writeAiEnv(targetDir: string, opts: CreateIcoreOptions): P
   }
 }
 
-// Default TCP ports of the gateway-proxied MSs that ship in docker-compose.yml
-// (match each MS .env.example). Payment/ai are already tcp in the template.
-const COMPOSE_TCP_PORTS: Record<string, number> = { AUTH: 4001, UPLOAD: 4002 };
+const MONOLITH_ENV_HEADER = `# One env file for the monolith process: the gateway and the hosted services (HOSTED).
+# Their transport is always \`local\` (set in code, never here), so this file has no transport
+# variables for them. Assembled from the gateway's and the hosted services' own .env files, each
+# key once (the first file that has it wins). Those files stay as they are for a split
+# (\`dev:services\`). Variables already set in the environment win over this file.
+`;
 
 /**
- * docker-compose.yml is templated with `*_TRANSPORT: redis` for auth + upload
+ * `apps/monolith/.env` and `.env.example` for `--architecture=monolith`: the union of the
+ * gateway's and each hosted service's `.env` exactly as their writers above produced them (so no
+ * key list is repeated here), minus the hosted services' transport variables (`local` is set in
+ * code), each key once. Services that stay separate (payment, ai) keep their transport keys,
+ * which the gateway `.env` only still has when the feature exists. Run after
+ * `cleanupUnusedFeatures`, which strips the gateway `.env` per feature.
+ */
+export async function writeMonolithEnv(targetDir: string, opts: CreateIcoreOptions): Promise<void> {
+  if (!isMonolith(opts)) return;
+  const hosted = hostedServices(opts);
+  const tokens = Object.values(TRANSPORT_ENV_TOKEN).join('|');
+  const hostedTransport = new RegExp(
+    `^(# )?(${hosted.map((s) => s.prefix).join('|')})_(TRANSPORT|HOST|PORT|(${tokens})_[A-Z0-9_]*)=`,
+  );
+  const transportComment = new RegExp(
+    `^# (${hosted.map((s) => s.name).join('|')}) MS transport — |^# Transport \\(gateway ↔ this MS\\)`,
+    'i',
+  );
+
+  const sources = [
+    { label: 'Gateway (apps/api/.env)', file: 'apps/api/.env' },
+    ...hosted.map((s) => ({
+      label: `${s.name} service (apps/microservices/${s.name}/.env)`,
+      file: `apps/microservices/${s.name}/.env`,
+    })),
+  ];
+  const seen = new Set<string>();
+  const sections: string[] = [];
+  for (const { label, file } of sources) {
+    let text = await readFile(join(targetDir, file), 'utf8');
+    if (file === 'apps/api/.env' && opts.authProvider !== 'none' && opts.session !== 'memory') {
+      // The gateway leaves SESSION_STORE unset for Redis (the default); name it here so the one
+      // file shows the choice.
+      text = text.replace(/^SESSION_REDIS_URL=/m, 'SESSION_STORE=redis\nSESSION_REDIS_URL=');
+    }
+    // The notes template keeps a placeholder DB_PROVIDER; the project's choice is in the root .env.
+    text = text.replace(/^DB_PROVIDER=.*$/m, `DB_PROVIDER=${opts.dbProvider}`);
+    // Per paragraph (blank-line separated), so a comment goes with the keys it describes: a
+    // paragraph whose every (commented) key is dropped is dropped whole.
+    const isKeyLine = (line: string) => /^(# )?[A-Z][A-Z0-9_]*=/.test(line);
+    const paragraphs = text.split(/\n\s*\n/).flatMap((paragraph) => {
+      const lines = paragraph.split('\n');
+      const kept = lines.filter((line) => {
+        if (hostedTransport.test(line) || transportComment.test(line)) return false;
+        const key = /^([A-Z][A-Z0-9_]*)=/.exec(line)?.[1];
+        if (!key) return true;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      const emptied = lines.some(isKeyLine) && !kept.some(isKeyLine);
+      return emptied || kept.join('').trim() === '' ? [] : [kept.join('\n')];
+    });
+    const body = paragraphs.join('\n\n').trim();
+    if (body) sections.push(`# --- ${label} ---\n${body}\n`);
+  }
+  const header = MONOLITH_ENV_HEADER.replace('HOSTED', hosted.map((s) => s.name).join(', '));
+  const env = [header, ...sections].join('\n');
+  await writeFile(join(targetDir, 'apps/monolith/.env.example'), env);
+  await writeFile(join(targetDir, 'apps/monolith/.env'), env);
+}
+
+// Default TCP ports of the gateway-proxied MSs that ship in docker-compose.yml
+// (match each MS .env.example). Payment/ai are already tcp in the template.
+const COMPOSE_TCP_PORTS: Record<string, number> = { AUTH: 4001, UPLOAD: 4002, NOTES: 4004 };
+
+/**
+ * docker-compose.yml is templated with `*_TRANSPORT: redis` for auth, upload + notes
  * (MS and gateway sides). Rewrite those to the transport the user picked:
  *  - redis: untouched.
  *  - tcp: MS binds 0.0.0.0:<port>, gateway targets the compose service name; the
@@ -426,6 +523,7 @@ export async function rewriteComposeTransport(
   const services: { prefix: string; service: string }[] = [
     { prefix: 'AUTH', service: 'auth' },
     { prefix: 'UPLOAD', service: 'upload' },
+    { prefix: 'NOTES', service: 'notes' },
   ];
   const pair = (prefix: string) =>
     new RegExp(`( {6})${prefix}_TRANSPORT: redis\\n {6}${prefix}_REDIS_URL:[^\\n]*`, 'g');
@@ -493,5 +591,99 @@ export async function rewriteComposeSession(
       .replace(/\n {6}redis:\n {8}condition: service_healthy/g, '')
       .replace(/\n {2}icore_redis_data:/, '');
   }
+  await writeFile(composePath, compose);
+}
+
+const composeBlock = (compose: string, service: string): string | undefined =>
+  new RegExp(
+    `\\n {2}${service}:\\n[\\s\\S]+?(?=\\n {2}[\\w-]+:|\\n {2}#|\\nnetworks:|\\nvolumes:)`,
+  ).exec(compose)?.[0];
+
+/** The lines (6+ spaces deep) under a service block's 4-space `key:`. */
+function composeSection(block: string | undefined, key: string): string[] {
+  if (!block) return [];
+  const out: string[] = [];
+  let inside = false;
+  for (const line of block.split('\n')) {
+    if (/^ {4}\S/.test(line)) inside = line === `    ${key}:`;
+    else if (inside && /^ {6}/.test(line)) out.push(line);
+  }
+  return out;
+}
+
+/**
+ * --architecture=monolith (owner decision): compose runs ONE app container by default, the
+ * `monolith` service (Dockerfile.monolith), next to postgres/redis/minio. The gateway and the
+ * services the monolith hosts (auth, upload, notes) stay defined but sit behind compose profile
+ * `services`, so splitting a service out is a profile switch, not a file edit. payment, jobs and
+ * ai are separate processes in a monolith too (the monolith calls them over their transport), so
+ * they get NO profile: hiding them would leave the default monolith without its features.
+ *
+ * The monolith takes the gateway's environment minus the hosted services' transport entries (the
+ * monolith host sets those to `local` in code), plus the hosted services' own compose env (the
+ * in-network minio address). It depends on what the gateway depends on minus the hosted services;
+ * on redis only while its env still points at Redis (session store, BullMQ board).
+ * Run AFTER rewriteComposeTransport, rewriteComposeSession and the strip passes.
+ */
+export async function rewriteComposeArchitecture(
+  targetDir: string,
+  opts: CreateIcoreOptions,
+): Promise<void> {
+  if (!isMonolith(opts)) return;
+  const composePath = join(targetDir, 'docker-compose.yml');
+  let compose: string;
+  try {
+    compose = await readFile(composePath, 'utf8');
+  } catch {
+    return;
+  }
+  const gateway = composeBlock(compose, 'gateway');
+  if (!gateway) return;
+  // Compose services the monolith hosts in process, and the env lines (or broker-transport hint
+  // comments) that belong to them.
+  const hosted = hostedServices(opts);
+  const hostedNames = hosted.map((s) => s.name);
+  const hostedEnvLine = new RegExp(`^ {6}(?:# )?(?:${hosted.map((s) => s.prefix).join('|')})_`);
+
+  const env = [
+    ...composeSection(gateway, 'environment'),
+    ...hostedNames.flatMap((s) => composeSection(composeBlock(compose, s), 'environment')),
+  ].filter((line) => !hostedEnvLine.test(line));
+  const usesRedis = env.some((line) => /^ {6}[A-Z_]+: redis:\/\/redis[:/]/.test(line));
+
+  const deps: string[] = [];
+  const gatewayDeps = composeSection(gateway, 'depends_on');
+  gatewayDeps.forEach((line, i) => {
+    const name = /^ {6}([\w-]+):$/.exec(line)?.[1];
+    const condition = gatewayDeps[i + 1];
+    if (!name || condition === undefined) return;
+    if (hostedNames.includes(name) || (name === 'redis' && !usesRedis)) return;
+    deps.push(line, condition);
+  });
+
+  const monolith = [
+    '  # The default app container: the gateway with auth/upload/notes in one process',
+    '  # (apps/monolith). The split-out gateway and services are under profile `services`;',
+    '  # the gateway publishes the same port 3001, so run it or the monolith, not both.',
+    '  monolith:',
+    '    build:',
+    '      context: .',
+    '      dockerfile: Dockerfile.monolith',
+    '    env_file: .env.docker',
+    ...(env.length ? ['    environment:', ...env] : []),
+    '    ports:',
+    "      - '3001:3001'",
+    ...(deps.length ? ['    depends_on:', ...deps] : []),
+    '    networks: [icore]',
+    '    restart: unless-stopped',
+  ].join('\n');
+
+  for (const service of ['gateway', ...hostedNames]) {
+    compose = compose.replace(
+      new RegExp(`\\n {2}${service}:\\n`),
+      `\n  ${service}:\n    profiles: [services]\n`,
+    );
+  }
+  compose = compose.replace(/\nnetworks:/, `\n${monolith}\n\nnetworks:`);
   await writeFile(composePath, compose);
 }

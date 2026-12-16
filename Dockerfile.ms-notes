@@ -1,0 +1,18 @@
+# syntax=docker/dockerfile:1.7
+FROM node:24-alpine AS builder
+WORKDIR /workspace
+RUN corepack enable
+# Native addons (better-sqlite3, bcrypt, argon2) compile from source on musl when no prebuilt binary exists.
+RUN apk add --no-cache python3 make g++
+COPY . .
+RUN yarn install --immutable
+RUN yarn nx build notes
+
+FROM node:24-alpine AS runtime
+WORKDIR /app
+RUN corepack enable
+COPY --from=builder /workspace/dist/apps/microservices/notes ./dist
+COPY --from=builder /workspace/node_modules ./node_modules
+COPY --from=builder /workspace/package.json ./
+ENV NODE_ENV=production
+CMD ["node", "dist/main.js"]

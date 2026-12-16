@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import { writeAiFiles } from '../scaffold-pkg.js';
 import type { CreateIcoreOptions } from '../options.js';
 
-async function readmeFor(authProvider: CreateIcoreOptions['authProvider']): Promise<string> {
+async function readmeFor(
+  authProvider: CreateIcoreOptions['authProvider'],
+  extra: Partial<CreateIcoreOptions> = {},
+): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'icore-readme-'));
   await writeAiFiles(dir, {
     projectName: 'demo',
@@ -20,6 +23,7 @@ async function readmeFor(authProvider: CreateIcoreOptions['authProvider']): Prom
     jobs: 'none',
     ai: 'none',
     example: 'none',
+    ...extra,
   } as CreateIcoreOptions);
   return readFile(join(dir, 'README.md'), 'utf8');
 }
@@ -33,5 +37,15 @@ describe('generated README — provider email setup', () => {
 
   it('has no such section for postgres', async () => {
     expect(await readmeFor('postgres')).not.toContain('Provider setup (email links)');
+  });
+
+  it('points CLIENT_ORIGIN at apps/api/.env by default', async () => {
+    expect(await readmeFor('supabase')).toContain('CLIENT_ORIGIN in apps/api/.env');
+  });
+
+  it('points CLIENT_ORIGIN at apps/monolith/.env in a monolith (that file wins)', async () => {
+    const readme = await readmeFor('supabase', { architecture: 'monolith' });
+    expect(readme).toContain('CLIENT_ORIGIN in apps/monolith/.env');
+    expect(readme).not.toContain('CLIENT_ORIGIN in apps/api/.env');
   });
 });

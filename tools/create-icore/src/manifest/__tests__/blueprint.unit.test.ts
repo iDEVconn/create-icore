@@ -45,6 +45,7 @@ describe('writeBlueprintJson', () => {
       schemaVersion: 1,
       projectName: 'my-app',
       host: 'node',
+      architecture: 'microservices',
       authProvider: 'firebase',
       dbProvider: 'mongodb',
       upload: 'cloudinary',

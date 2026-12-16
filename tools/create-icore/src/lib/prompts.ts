@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, validateConfig } from './config.js';
+import { validateOptions } from './options.js';
 import type {
   AuthProvider,
   DbProvider,
@@ -19,6 +20,7 @@ import type {
   CreateIcoreOptions,
   SessionStoreKind,
   HostKind,
+  ArchitectureKind,
 } from './options.js';
 
 function detectPackageManager(): PackageManager {
@@ -50,7 +52,7 @@ export async function readSelfVersion(): Promise<string | null> {
   }
 }
 
-async function fetchLatestVersion(timeoutMs = 1500): Promise<string | null> {
+export async function fetchLatestVersion(timeoutMs = 1500): Promise<string | null> {
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -70,11 +72,21 @@ async function fetchLatestVersion(timeoutMs = 1500): Promise<string | null> {
 export interface PromptInput {
   argv: string[];
   cwd: string;
+  /**
+   * No terminal to ask on (CI, pipes, agents). Every choice must then arrive as a flag (or
+   * `--yes` accepts the defaults); a missing one is an error instead of a prompt that
+   * waits forever and exits 0 having created nothing.
+   */
+  nonInteractive?: boolean;
 }
 
 export type ParsedFlags = Partial<CreateIcoreOptions> & {
   projectName?: string;
   _configPath?: string;
+  /** `--yes` / `-y`: accept the default for every question not answered by a flag. */
+  yes?: boolean;
+  /** `--local`: the no-account preset (postgres auth + db, MinIO uploads); explicit flags win. */
+  local?: boolean;
 };
 
 export function parseFlags(argv: string[]): ParsedFlags {
@@ -82,11 +94,15 @@ export function parseFlags(argv: string[]): ParsedFlags {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') continue;
+    if (a === '-y') {
+      out.yes = true;
+      continue;
+    }
     if (!a || !a.startsWith('--')) {
       if (a && !out.projectName) out.projectName = a;
       continue;
     }
-    const isBoolFlag = a === '--no-git' || a === '--no-install';
+    const isBoolFlag = a === '--no-git' || a === '--no-install' || a === '--yes' || a === '--local';
     const parts = a.includes('=') ? a.split('=', 2) : isBoolFlag ? [a, ''] : [a, argv[++i]];
     const k = parts[0] ?? '';
     const vIn = parts[1];
@@ -95,6 +111,9 @@ export function parseFlags(argv: string[]): ParsedFlags {
     switch (key) {
       case 'host':
         out.host = v as HostKind;
+        break;
+      case 'architecture':
+        out.architecture = v as ArchitectureKind;
         break;
       case 'auth':
         out.authProvider = v as AuthProvider;
@@ -142,6 +161,12 @@ export function parseFlags(argv: string[]): ParsedFlags {
       case 'no-install':
         out.install = false;
         break;
+      case 'yes':
+        out.yes = true;
+        break;
+      case 'local':
+        out.local = true;
+        break;
       case 'config':
         out._configPath = v;
         break;
@@ -152,7 +177,17 @@ export function parseFlags(argv: string[]): ParsedFlags {
   return out;
 }
 
-export async function collectOptions({ argv, cwd }: PromptInput): Promise<CreateIcoreOptions> {
+type SelectConfig = {
+  message: string;
+  options: { value: string; label: string }[];
+  initialValue?: string;
+};
+
+export async function collectOptions({
+  argv,
+  cwd,
+  nonInteractive = false,
+}: PromptInput): Promise<CreateIcoreOptions> {
   const flags = parseFlags(argv);
   const configPath = flags._configPath;
   delete flags._configPath;
@@ -162,6 +197,23 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
     const configValues = await loadConfig(configPath);
     // Spread order: config values first, CLI flags win on top
     Object.assign(flags, { ...configValues, ...flags });
+  }
+
+  // `--yes` takes the default of every unanswered question; without a TTY an unanswered
+  // question is an error, collected so the message lists ALL missing flags at once.
+  const useDefaults = flags.yes === true;
+  const askNobody = useDefaults || nonInteractive;
+  const missing: string[] = [];
+  const choose = async (flag: string, config: SelectConfig): Promise<unknown> => {
+    if (!askNobody) return p.select(config);
+    if (!useDefaults) missing.push(`--${flag}`);
+    return config.initialValue ?? config.options[0]?.value;
+  };
+
+  if (askNobody && !flags.projectName) {
+    throw new Error(
+      'Project name required when running without prompts: create-icore <name> [flags] --yes',
+    );
   }
 
   const [selfVersion, latestVersion] = await Promise.all([readSelfVersion(), fetchLatestVersion()]);
@@ -189,7 +241,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
 
   const hostAnswer =
     flags.host ??
-    ((await p.select({
+    ((await choose('host', {
       message: 'Where will the project run?',
       options: [
         { value: 'node', label: 'Node processes (Docker / VPS) — the default' },
@@ -205,9 +257,52 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
   const host: HostKind = hostAnswer === 'cloudflare' ? 'cloudflare' : 'node';
   const cf = host === 'cloudflare';
 
+  // Never required without a terminal (older scripts keep working): there it silently defaults.
+  // The flag is read on Cloudflare too, so validateOptions can raise the conflict. The question
+  // itself is asked on the Node host only (the Worker is already one process).
+  const architecture: ArchitectureKind =
+    flags.architecture ??
+    (cf || askNobody
+      ? 'microservices'
+      : ((await p.select({
+          message: 'Process layout',
+          options: [
+            {
+              value: 'microservices' as ArchitectureKind,
+              label: 'Microservices — one process per service (the default)',
+            },
+            {
+              value: 'monolith' as ArchitectureKind,
+              label: 'Monolith — gateway and services in one process, split later if needed',
+            },
+          ],
+          initialValue: 'microservices' as ArchitectureKind,
+        })) as ArchitectureKind));
+  if (p.isCancel(architecture)) throw new Error('cancelled');
+
+  // The no-account preset: only offered when nothing already picks a provider.
+  const providerChosen = flags.authProvider || flags.dbProvider || flags.upload;
+  let local = flags.local === true;
+  if (flags.local === undefined && !cf && !askNobody && !providerChosen) {
+    const start = await p.select({
+      message: 'How do you want to start?',
+      options: [
+        {
+          value: true,
+          label: 'Local, no accounts — Postgres + MinIO from docker compose (try it in minutes)',
+        },
+        { value: false, label: 'Choose providers — Supabase, Firebase, MongoDB, …' },
+      ],
+      initialValue: false,
+    });
+    if (p.isCancel(start)) throw new Error('cancelled');
+    local = start === true;
+  }
+
   const authProvider =
     flags.authProvider ??
-    ((await p.select({
+    (local && !cf ? ('postgres' as AuthProvider) : undefined) ??
+    ((await choose('auth', {
       message: 'Auth provider',
       options: [
         { value: 'supabase', label: 'Supabase' },
@@ -225,11 +320,12 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
 
   const dbProvider: DbProvider =
     flags.dbProvider ??
+    (local && !cf && authProvider !== 'none' ? 'postgres' : undefined) ??
     (authProvider === 'none'
       ? 'none'
       : cf
         ? 'd1'
-        : ((await p.select({
+        : ((await choose('db', {
             message: 'Database backend',
             options: [
               { value: 'supabase', label: 'Supabase Postgres' },
@@ -245,7 +341,8 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
 
   const upload =
     flags.upload ??
-    ((await p.select({
+    (local && !cf ? ('minio' as UploadProvider) : undefined) ??
+    ((await choose('upload', {
       message: 'File upload provider',
       options: cf
         ? [
@@ -268,7 +365,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
     flags.payment ??
     (cf
       ? ('none' as PaymentProvider)
-      : ((await p.select({
+      : ((await choose('payment', {
           message: 'Payment provider',
           options: [
             { value: 'none', label: 'None — skip the payment microservice' },
@@ -282,7 +379,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
     flags.jobs ??
     (cf
       ? ('none' as JobsProvider)
-      : ((await p.select({
+      : ((await choose('jobs', {
           message: 'Job queue (BullMQ + bull-board)',
           options: [
             { value: 'none', label: 'None — skip jobs MS' },
@@ -296,7 +393,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
     flags.ai ??
     (cf
       ? ('none' as AiProvider)
-      : ((await p.select({
+      : ((await choose('ai', {
           message: 'AI orchestrator (LLM routing via @idevconn/llm-router)',
           options: [
             { value: 'none', label: 'None — skip the AI orchestrator MS' },
@@ -313,7 +410,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
     authProvider === 'none'
       ? 'none'
       : (flags.example ??
-        ((await p.select({
+        ((await choose('example', {
           message: 'Include notes sample feature? (CRUD demo — remove before production)',
           options: [
             { value: 'notes' as ExampleMode, label: 'Yes — include notes sample' },
@@ -329,7 +426,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
     flags.api ??
     (cf
       ? 'rest'
-      : (((await p.select({
+      : (((await choose('api', {
           message: 'API style',
           options: [
             { value: 'rest' as ApiStyle, label: 'REST (controllers + Swagger) — the default' },
@@ -345,7 +442,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
 
   const ui: UiLibrary =
     flags.ui ??
-    ((await p.select({
+    ((await choose('ui', {
       message: 'UI library',
       options: [
         { value: 'shadcn' as UiLibrary, label: 'shadcn/ui + Tailwind' },
@@ -366,7 +463,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
       ? 'local'
       : noMicroservices
         ? 'tcp'
-        : ((await p.select({
+        : ((await choose('transport', {
             message: 'Microservice transport',
             options: [
               { value: 'tcp' as MsTransport, label: 'TCP (default, no broker required)' },
@@ -389,7 +486,7 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
       ? 'redis'
       : cf
         ? 'durable-object'
-        : ((await p.select({
+        : ((await choose('session', {
             message: 'Where should login sessions be stored?',
             options: [
               {
@@ -422,17 +519,29 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
 
   const initGit =
     flags.initGit ??
-    !(await p.confirm({ message: 'Initialise git repo?', initialValue: true })) === false;
+    (askNobody ||
+      !((await p.confirm({ message: 'Initialise git repo?', initialValue: true })) === false));
   const install =
     flags.install ??
-    !(await p.confirm({
-      message: `Run ${packageManager} install?`,
-      initialValue: true,
-    })) === false;
+    (askNobody ||
+      !(
+        (await p.confirm({
+          message: `Run ${packageManager} install?`,
+          initialValue: true,
+        })) === false
+      ));
 
-  return {
+  if (missing.length > 0) {
+    throw new Error(
+      `No terminal to ask on, and these choices were not given as flags: ${missing.join(', ')}.\n` +
+        `Pass them, or add --yes to accept the defaults.`,
+    );
+  }
+
+  const chosen: CreateIcoreOptions = {
     projectName,
     host,
+    architecture,
     targetDir: resolve(cwd, projectName),
     authProvider,
     dbProvider,
@@ -449,4 +558,28 @@ export async function collectOptions({ argv, cwd }: PromptInput): Promise<Create
     initGit,
     install,
   };
+
+  // Conflicts are valid-but-doubtful combinations: confirm each one, or accept them with --yes.
+  const { conflicts, corrected } = validateOptions(chosen);
+  if (conflicts.length > 0) {
+    if (nonInteractive && !useDefaults) {
+      throw new Error(
+        `These choices conflict:\n${conflicts.map((c) => `  - ${c}`).join('\n')}\n` +
+          `No terminal to confirm on: fix the flags, or add --yes to accept the outcome.`,
+      );
+    }
+    for (const conflict of conflicts) {
+      if (askNobody) {
+        p.log.warn(conflict);
+        continue;
+      }
+      const ok = await p.confirm({
+        message: `${conflict}. Proceed with this outcome?`,
+        initialValue: true,
+      });
+      if (p.isCancel(ok) || ok === false) throw new Error('cancelled');
+    }
+  }
+
+  return { ...chosen, architecture: corrected.architecture };
 }

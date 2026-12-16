@@ -6,6 +6,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { verifyHmac } from '@icore/shared';
@@ -59,6 +60,16 @@ describe('AuthClientService — RPC error mapping', () => {
     const service = new AuthClientService(client);
 
     await expect(service.login('a@x.com', 'wrong')).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('maps auth_provider_unavailable to a 503 with a readable message', async () => {
+    const send = vi.fn(() => throwError(() => new RpcException('auth_provider_unavailable')));
+    const service = new AuthClientService({ send } as unknown as ClientProxy);
+
+    const err = await service.login('a@x.com', 'pw').catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ServiceUnavailableException);
+    expect((err as ServiceUnavailableException).message).toMatch(/not configured or unreachable/);
   });
 
   it('signup forwards callbackUrl in the RPC payload', async () => {

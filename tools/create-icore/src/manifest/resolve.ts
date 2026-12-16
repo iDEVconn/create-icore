@@ -1,4 +1,4 @@
-import { hostOf, validateOptions, type CreateIcoreOptions } from '../lib/options.js';
+import { isMonolith, hostOf, validateOptions, type CreateIcoreOptions } from '../lib/options.js';
 import type { Unit } from './types.js';
 import { MANIFEST } from './index.js';
 
@@ -14,6 +14,9 @@ const AUTH_NONE_EXCLUDED_PATHS = [
   'apps/api/src/app/abilities',
   // Exercises AuthController, which does not exist without auth.
   'apps/api/src/app/http/__tests__/csrf.guard.unit.test.ts',
+  // Pin the cookie parser and the auth secret check, which the auth=none gateway does not have.
+  'apps/api/src/__tests__/configure-gateway-cookies.unit.test.ts',
+  'apps/api/src/__tests__/assert-gateway-auth-secret.unit.test.ts',
   'libs/shared/src/abilities',
   'apps/client/src/components/auth',
   'apps/client/src/components/AccessDeniedPage.tsx',
@@ -34,6 +37,7 @@ const CLOUDFLARE_EXCLUDED_PATHS = [
   'Dockerfile.gateway',
   'Dockerfile.ms-auth',
   'Dockerfile.ms-upload',
+  'Dockerfile.ms-notes',
   'Dockerfile.ms-jobs',
   'Dockerfile.ms-payment',
   'Dockerfile.ms-ai',
@@ -206,6 +210,7 @@ export function resolveUnits(opts: CreateIcoreOptions): Unit[] {
     MANIFEST.transport[opts.transport],
   ];
   if (hostOf(opts) === 'cloudflare') units.push(MANIFEST.host.cloudflare);
+  if (isMonolith(opts)) units.push(MANIFEST.architecture.monolith);
   if (opts.upload !== 'none') units.push(MANIFEST.storage[opts.upload]);
   if (opts.payment !== 'none') units.push(MANIFEST.feature.payment);
   if (opts.jobs !== 'none') units.push(MANIFEST.feature.jobs);
@@ -244,6 +249,7 @@ export function resolveBindings(rawOpts: CreateIcoreOptions): BindingDiagnostic 
     ...Object.values(MANIFEST.db),
     ...Object.values(MANIFEST.feature),
     MANIFEST.host.cloudflare,
+    MANIFEST.architecture.monolith,
     MANIFEST.shared.firebaseAdmin,
   ];
   const inactiveUnits = allCandidateUnits.filter((u) => !activeSet.has(u));
@@ -253,7 +259,16 @@ export function resolveBindings(rawOpts: CreateIcoreOptions): BindingDiagnostic 
   const activeToolFiles = new Set<string>(activeUnits.flatMap((u) => u.toolFiles ?? []));
 
   // CLI package internals under tools/create-icore must never be emitted into generated projects.
-  const excludedPaths = new Set<string>(['tools/create-icore']);
+  const excludedPaths = new Set<string>([
+    'tools/create-icore',
+    // Maintainer-only: needs a real Redis, fetched and compiled through `redis-memory-server`
+    // (a root devDependency the generated package.json does not carry). A generated project's
+    // own `yarn test` must pass with no Redis and no network.
+    'libs/shared/src/session/__tests__/redis-session-store.contract.integration.test.ts',
+    'libs/shared/src/session/__tests__/redis-test-server.ts',
+    'libs/shared/src/session/__tests__/redis-test-server.unit.test.ts',
+    'libs/shared/src/session/__tests__/redis-session-store.race.integration.test.ts',
+  ]);
 
   const addExcludedPath = (p: string): void => {
     excludedPaths.add(p);
@@ -290,6 +305,12 @@ export function resolveBindings(rawOpts: CreateIcoreOptions): BindingDiagnostic 
     for (const p of AUTH_NONE_EXCLUDED_PATHS) {
       addExcludedPath(p);
     }
+  }
+
+  if (isMonolith(opts)) {
+    // Maintainer-only: it starts all three hosted services and logs in, so it is red for any
+    // other feature set. The generated apps/monolith has no test files (`passWithNoTests`).
+    excludedPaths.add('apps/monolith/src/__tests__');
   }
 
   if (hostOf(opts) === 'cloudflare') {

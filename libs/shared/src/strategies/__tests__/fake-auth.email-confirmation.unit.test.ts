@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { RpcException } from '@nestjs/microservices';
 import { EmailConfirmationRequiredError } from '../auth';
 import { FakeAuthStrategy } from '../fakes/fake-auth';
 
@@ -27,5 +28,14 @@ describe('FakeAuthStrategy — email confirmation', () => {
     s.confirmEmail('c@x.com');
     const session = await s.signIn('c@x.com', 'pw12345!');
     expect(session.user.email).toBe('c@x.com');
+  });
+});
+
+describe('FakeAuthStrategy — signIn errors', () => {
+  it('rejects with an RpcException so the code survives the MS transport', async () => {
+    const s = new FakeAuthStrategy();
+    const err = await s.signIn('nobody@x.com', 'pw').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(RpcException);
+    expect((err as RpcException).getError()).toBe('invalid_credentials');
   });
 });

@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { hostOf, type CreateIcoreOptions } from '../lib/options.js';
+import { hostedServices, hostOf, isMonolith, type CreateIcoreOptions } from '../lib/options.js';
 
 /** Which hosted features this project has (mirrors what the generator keeps on disk). */
 function features(opts: CreateIcoreOptions) {
@@ -63,6 +63,45 @@ export const MICROSERVICES: { prefix: string; module: Type<unknown> }[] = [
   ${services.join(',\n  ')}
 ];
 `;
+}
+
+/**
+ * `apps/monolith/src/hosted-apps.ts`: the microservices the monolith starts next to the gateway,
+ * for the chosen features only (a pruned service's module must not be imported).
+ */
+export function renderMonolithHostedApps(opts: CreateIcoreOptions): string {
+  const imports: string[] = [];
+  const services: string[] = [];
+  for (const { name, prefix } of hostedServices(opts)) {
+    const alias = `${name[0]?.toUpperCase()}${name.slice(1)}MsModule`;
+    imports.push(
+      `import { AppModule as ${alias} } from '../../microservices/${name}/src/app/app.module';`,
+    );
+    services.push(`{ prefix: '${prefix}', module: ${alias} }`);
+  }
+  return `// The monolith hosts these microservices' own modules in the gateway's process. This is the ONLY
+// file that imports a microservice's source; \`create-icore\` rewrites it for a project with fewer
+// features. \`start.ts\` reads the list and never names a service itself.
+import type { Type } from '@nestjs/common';
+${imports.join('\n')}
+
+/** The microservices started next to the gateway; \`<PREFIX>_TRANSPORT=local\` wires each to it. */
+export const MICROSERVICES: { prefix: string; module: Type<unknown> }[] = [
+  ${services.join(',\n  ')},
+];
+`;
+}
+
+/** Specialises `apps/monolith` for the chosen features. A no-op unless `--architecture=monolith`. */
+export async function writeMonolithWiring(
+  targetDir: string,
+  opts: CreateIcoreOptions,
+): Promise<void> {
+  if (!isMonolith(opts)) return;
+  await writeFile(
+    join(targetDir, 'apps/monolith/src/hosted-apps.ts'),
+    renderMonolithHostedApps(opts),
+  );
 }
 
 /** wrangler `vars` (plain text, committed) for this project. */

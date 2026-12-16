@@ -2,6 +2,8 @@ import { copyFile, mkdir, readdir, readFile, rmdir, stat, writeFile, rm } from '
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { writeSetupGuide } from './credential-hints.js';
+import { writeQuickstart } from './quickstart.js';
 import { hostOf, type CreateIcoreOptions, type AuthBackend } from './options.js';
 import {
   rewriteRootPackageJson,
@@ -14,8 +16,10 @@ import {
   writeClientEnv,
   writePaymentEnv,
   writeAiEnv,
+  writeMonolithEnv,
   rewriteComposeTransport,
   rewriteComposeSession,
+  rewriteComposeArchitecture,
 } from './scaffold-env.js';
 import {
   removeFirebaseAdminLib,
@@ -41,7 +45,7 @@ import { cleanupUnusedAuth, writeAuthProvider } from '../manifest/wire-auth.js';
 import { cleanupUnusedStorage, writeStorageProvider } from '../manifest/wire-storage.js';
 import { cleanupUnusedDb, writeDbProvider } from '../manifest/wire-db.js';
 import { cleanupUnusedAiUsageDb, writeAiUsageDbProvider } from '../manifest/wire-ai-usage-db.js';
-import { writeHostWiring } from '../manifest/wire-host.js';
+import { writeHostWiring, writeMonolithWiring } from '../manifest/wire-host.js';
 import { resolveBindings, type BindingDiagnostic } from '../manifest/resolve.js';
 import {
   writePnpmWorkspace,
@@ -188,7 +192,12 @@ async function rewriteClientPaths(clientDir: string, ui: string): Promise<void> 
       const next = raw
         .replaceAll('../../../', '../../')
         .replaceAll(`apps/templates/client-${ui}`, 'apps/client')
-        .replaceAll(`client-${ui}`, 'client');
+        .replaceAll(`client-${ui}`, 'client')
+        // Per-template ports (antd 4201, mui 4202) only exist so the monorepo can run the
+        // template e2e suites in parallel. A generated project has ONE client, and
+        // CLIENT_ORIGIN / the CLI hint / CORS all say 4200.
+        .replace(/commonServer\(420[12]\)/g, 'commonServer(4200)')
+        .replace(/(preview:\s*\{\s*port:\s*)420[12]/g, '$14200');
       if (next !== raw) await writeFile(path, next);
     } catch {
       // file may not exist in this template variant
@@ -287,6 +296,7 @@ export async function scaffold(
   // After every compose strip so removed services/lines are simply not matched.
   await rewriteComposeTransport(opts.targetDir, opts);
   await rewriteComposeSession(opts.targetDir, opts);
+  await rewriteComposeArchitecture(opts.targetDir, opts);
   if (opts.upload !== 'none') {
     await cleanupUnusedStorage(opts.targetDir, opts.upload);
     await writeStorageProvider(opts.targetDir, opts.upload);
@@ -350,6 +360,11 @@ export async function scaffold(
   // Specialise apps/worker (hosted modules, wrangler vars, D1 binding) for the features that
   // survived the cleanup above. No-op for the Node host.
   await writeHostWiring(opts.targetDir, opts);
+  await writeMonolithWiring(opts.targetDir, opts);
+  // After cleanupUnusedFeatures stripped the gateway .env of removed services.
+  await writeMonolithEnv(opts.targetDir, opts);
+  await writeSetupGuide(opts.targetDir, opts);
+  await writeQuickstart(opts.targetDir, opts);
 
   await writeBlueprintJson(opts.targetDir, opts);
   await writeServiceBlueprints(opts.targetDir, opts);

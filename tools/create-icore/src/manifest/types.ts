@@ -30,7 +30,7 @@ export interface Unit {
   /** A plain NestJS module the gateway app.module imports (no forRoot). */
   gatewayModule?: { importFrom: string; symbol: string };
   /** Name of a docker-compose service block this feature owns. */
-  dockerService?: 'jobs' | 'ai' | 'payment';
+  dockerService?: 'jobs' | 'ai' | 'payment' | 'notes';
   /** App-level (not lib) test files that belong to this unit and must be removed
    *  when the unit is NOT selected (they import the unit's now-absent lib). */
   appTests?: string[];
@@ -53,6 +53,8 @@ export interface Manifest {
   transport: Record<MsTransport, Unit>;
   /** Hosting targets other than the default Node deployment. */
   host: { cloudflare: Unit };
+  /** Layouts of the Node host: what only `--architecture=monolith` ships. */
+  architecture: { monolith: Unit };
   /** Shared units pulled in by a cross-axis rule (not a direct user choice). */
   shared: { firebaseAdmin: Unit };
 }

@@ -15,8 +15,14 @@
 //
 // Phases (default: build only; pass --run to add the boot phase):
 //   build : nx run-many -t build,lint over the focused projects.
+//   test  : (install mode, on by default, --test=false to skip) nx run-many -t test over the
+//           WHOLE generated workspace, i.e. what a user's `yarn test` runs. It must be green with
+//           no Redis and no network.
+//   doctor: (install mode) `create-icore doctor` in the generated project; exit 1 fails the smoke.
 //   run   : nx run-many -t serve over the services; assert each stays up for
-//           --run-seconds without exiting or logging a crash marker.
+//           --run-seconds without exiting or logging a crash marker, then probe the booted
+//           gateway (smoke-probes.mjs): /api/graphql for api=graphql|both, and the first-user
+//           login journey for auth + --session=memory.
 //
 // Usage:
 //   node scripts/smoke-scaffold.mjs --auth=supabase --db=supabase \
@@ -29,6 +35,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync, spawn } from 'node:child_process';
+import { composeProbes, isPortInUse, probeGraphql, probeLogin } from './smoke-probes.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const cliRoot = resolve(here, '..');
@@ -62,6 +69,9 @@ const doRun = args.run === 'true' || args.run === '';
 // Lint defaults ON in install mode (real node_modules → eslint resolves); pass
 // --lint=false to skip. Ignored in link mode (nx lint needs a real install).
 const doLint = mode === 'install' && args.lint !== 'false';
+// The generated project's own test run. On by default in install mode: it is the gate that a
+// fresh project's `yarn test` is green (review item 14), and it catches missing devDependencies.
+const doTest = mode === 'install' && args.test !== 'false';
 const runSeconds = Number(args['run-seconds'] ?? 20);
 const host = args.host ?? 'node';
 const projects = (
@@ -75,10 +85,20 @@ const projects = (
   .filter(Boolean);
 // The Worker is part of every cloudflare scaffold: always typecheck/build it.
 if (host === 'cloudflare' && !projects.includes('worker')) projects.push('worker');
-const services = (args.services ?? 'api,auth,upload,notes')
+const architecture = args.architecture ?? 'microservices';
+const isMonolith = architecture === 'monolith' && host !== 'cloudflare';
+// A monolith project builds `monolith` too (it imports the hosted apps' sources).
+if (isMonolith && !projects.includes('monolith')) projects.push('monolith');
+// The in-process three (gateway, auth, upload, notes) are NOT booted on their own in a monolith:
+// `monolith` is the one process for them. payment / jobs / ai-orchestrator stay separate services.
+const OUT_OF_PROCESS = ['payment', 'jobs', 'ai-orchestrator'];
+const requestedServices = (args.services ?? 'api,auth,upload,notes')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
+const services = isMonolith
+  ? ['monolith', ...requestedServices.filter((s) => OUT_OF_PROCESS.includes(s))]
+  : requestedServices;
 const targets = (args.targets ?? 'build')
   .split(',')
   .map((s) => s.trim())
@@ -87,6 +107,7 @@ const targets = (args.targets ?? 'build')
 const opts = {
   projectName: 'smoke-app',
   host,
+  architecture,
   targetDir: '',
   authProvider: args.auth ?? 'supabase',
   dbProvider: args.db ?? (host === 'cloudflare' ? 'none' : 'supabase'),
@@ -131,48 +152,11 @@ const TSCONFIG = {
   jobs: 'apps/microservices/jobs/tsconfig.app.json',
   'ai-orchestrator': 'apps/microservices/ai-orchestrator/tsconfig.app.json',
   api: 'apps/api/tsconfig.app.json',
+  monolith: 'apps/monolith/tsconfig.app.json',
   'template-shared': 'libs/template-shared/tsconfig.lib.json',
   client: 'apps/client/tsconfig.app.json',
   worker: 'apps/worker/tsconfig.json',
 };
-
-/**
- * One real round trip against the booted gateway's `/api/graphql` (api=graphql|both). `health` is
- * public and needs no CSRF token, so it proves the whole stack answers: Nest + Apollo + the global
- * guards + the schema. With auth a guarded field must answer HTTP 401 without a session, which
- * proves the guards run on GraphQL (a stack that serves guarded data anonymously is worse than one
- * that is down).
- */
-async function probeGraphql(authProvider) {
-  const port = Number(process.env.API_PORT ?? 3001);
-  const post = async (query) => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/graphql`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ query }),
-      signal: AbortSignal.timeout(3000),
-    });
-    return { status: res.status, body: await res.json().catch(() => null) };
-  };
-  try {
-    const health = await post('{ health { status } }');
-    if (health.status !== 200 || health.body?.data?.health?.status !== 'ok') {
-      return { done: false, reason: `health answered ${health.status}` };
-    }
-    if (authProvider !== 'none') {
-      const guarded = await post('{ me { uid } }');
-      if (guarded.status !== 401) {
-        return {
-          done: true,
-          failed: `anonymous { me } answered HTTP ${guarded.status}, expected 401 (guards not applied to GraphQL)`,
-        };
-      }
-    }
-    return { done: true };
-  } catch (err) {
-    return { done: false, reason: String(err?.message ?? err) };
-  }
-}
 
 /**
  * Boots `nx run-many -t serve` for the services and asserts the process stays
@@ -230,7 +214,7 @@ async function bootCheck(nxBin, svcList, cwd, logPath, probe = null) {
   }
   if (probeResult.failed) return { ok: false, reason: probeResult.failed, log };
   if (!probeResult.done) {
-    return { ok: false, reason: `/api/graphql probe failed: ${probeResult.reason}`, log };
+    return { ok: false, reason: `probe failed: ${probeResult.reason}`, log };
   }
   return { ok: true };
 }
@@ -252,7 +236,7 @@ async function main() {
   opts.targetDir = join(dir, opts.projectName);
   await mkdir(opts.targetDir, { recursive: true });
 
-  const combo = `host=${host} auth=${opts.authProvider} db=${opts.dbProvider} upload=${opts.upload} payment=${opts.payment} jobs=${opts.jobs} ai=${opts.ai} api=${opts.api} transport=${opts.transport} session=${opts.session} pm=${pm} mode=${mode} run=${doRun}`;
+  const combo = `host=${host} architecture=${architecture} auth=${opts.authProvider} db=${opts.dbProvider} upload=${opts.upload} payment=${opts.payment} jobs=${opts.jobs} ai=${opts.ai} api=${opts.api} transport=${opts.transport} session=${opts.session} pm=${pm} mode=${mode} run=${doRun}`;
   console.log(`\n=== smoke: ${combo} ===`);
 
   await scaffold(opts, templatesDir);
@@ -353,6 +337,36 @@ async function main() {
     }
   }
 
+  // The generated project's own tests (what `yarn test` runs): the whole workspace, not just the
+  // focus projects. No Redis and no network are available to it here by design.
+  if (doTest) {
+    const testCode = run(
+      'node',
+      [nxBin, 'run-many', '-t', 'test', '--skip-nx-cache'],
+      opts.targetDir,
+    );
+    if (testCode !== 0) {
+      console.error(
+        `\n✗ smoke FAILED (${combo}) — generated project's tests red. inspect: ${opts.targetDir}`,
+      );
+      process.exit(testCode);
+    }
+    console.log(`✓ generated project's tests green (${combo})`);
+  }
+
+  // `create-icore doctor` on the fresh project (install mode, before boot): a freshly generated
+  // project must be healthy. Warnings are fine (placeholder provider credentials); an error fails.
+  if (mode === 'install') {
+    console.log('\n--- create-icore doctor ---');
+    const doctorCode = run('node', [join(cliRoot, 'dist', 'cli.js'), 'doctor'], opts.targetDir);
+    if (doctorCode !== 0) {
+      console.error(
+        `\n✗ smoke FAILED (${combo}) — create-icore doctor reported errors. inspect: ${opts.targetDir}`,
+      );
+      process.exit(doctorCode);
+    }
+  }
+
   if (doRun && host === 'cloudflare') {
     // The Worker is not a Node service: run its own end-to-end smoke (wrangler dev --local, workerd).
     console.log('\n--- worker smoke (wrangler dev --local) ---');
@@ -365,18 +379,40 @@ async function main() {
     // Trim to services that this combo actually generated (e.g. upload=none /
     // example=none / payment=none drop their microservice).
     const present = services.filter((s) => {
-      const appDir = s === 'api' ? 'apps/api' : `apps/microservices/${s}`;
+      const appDir =
+        s === 'api' ? 'apps/api' : s === 'monolith' ? 'apps/monolith' : `apps/microservices/${s}`;
       return existsSync(join(opts.targetDir, appDir));
     });
     if (present.length === 0) {
       console.log('\n--- no services in this combo to boot, skipping run phase ---');
     } else {
+      // The services bind fixed ports (gateway 3001, auth 4001, ...): another project's dev server
+      // there would answer the probes and fail them with a misleading status.
+      const gatewayPort = Number(process.env.API_PORT ?? 3001);
+      // A monolith binds only the gateway port (auth runs in-process on `local`).
+      for (const port of isMonolith ? [gatewayPort] : [gatewayPort, 4001]) {
+        if (await isPortInUse(port)) {
+          console.error(
+            `\n✗ smoke cannot start: port ${port} is already in use (another dev server?). Free it and rerun.`,
+          );
+          process.exit(1);
+        }
+      }
       console.log(`\n--- booting services (${present.join(', ')}) for ${runSeconds}s ---`);
-      // api=graphql|both with a gateway in the boot set: also prove /api/graphql answers.
-      const probe =
-        present.includes('api') && opts.api !== 'rest'
-          ? () => probeGraphql(opts.authProvider)
-          : null;
+      // Probe the booted gateway, not only "did not crash":
+      //  - api=graphql|both: /api/graphql answers (and guards run on it);
+      //  - auth + auth MS in the boot set + session=memory: the first-user login journey over REST.
+      //    memory only because the redis default needs a Redis service this job does not have.
+      const probes = [];
+      // In a monolith the one process is the gateway and hosts auth (when auth is on).
+      const hasGateway = present.includes('api') || present.includes('monolith');
+      const hasAuthMs =
+        present.includes('auth') || (present.includes('monolith') && opts.authProvider !== 'none');
+      if (hasGateway && opts.api !== 'rest') probes.push(() => probeGraphql(opts.authProvider));
+      if (hasGateway && hasAuthMs && opts.authProvider !== 'none' && opts.session === 'memory') {
+        probes.push(() => probeLogin());
+      }
+      const probe = probes.length > 0 ? composeProbes(probes) : null;
       const res = await bootCheck(nxBin, present, opts.targetDir, join(dir, 'serve.log'), probe);
       if (!res.ok) {
         console.error(`\n✗ smoke FAILED (${combo}) — ${res.reason}`);
@@ -385,7 +421,7 @@ async function main() {
         process.exit(1);
       }
       console.log(
-        `✓ services stayed up ${runSeconds}s, no crash${probe ? ', /api/graphql answered' : ''}`,
+        `✓ services stayed up ${runSeconds}s, no crash${probe ? `, ${probes.length} gateway probe(s) passed` : ''}`,
       );
     }
   }

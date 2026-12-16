@@ -56,6 +56,25 @@ migrate` from inside it) — confirms the `dist/migrations/codemods/<id>.js`
    dynamic-import path (not exercised by unit tests importing the `.ts`
    source directly) and the `migrate: <id>` commit marker both work.
 
+## What a user sees for an `ai-prompt` entry
+
+`migrate` pauses at the first pending `ai-prompt` entry. What happens next:
+
+- `--agent=<id>` (or the interactive pick among installed agents) launches that coding agent with a prompt built from the entry's description and diff. `--agent=false`, a non-interactive terminal or no installed agent falls back to printing the instructions and pausing.
+- The agent must not commit. When it exits cleanly with changes, `create-icore` prints `git status --short --untracked-files=all` (every new file, also inside new directories) and `git diff HEAD --stat` and asks for confirmation.
+- On yes, `create-icore` stages everything and commits `migrate: <id>` itself, then continues with the next entry.
+- Every other outcome pauses the run and logs the concrete next step. The next `migrate` refuses a dirty working tree, and an entry only counts as done when a commit has the subject **exactly** `migrate: <id>` (any other subject makes the next run hand the same entry to the agent again). So first get to a clean tree:
+  - The agent made its own commit: it is not treated as reviewed. Inspect it with `git log`. To keep it, give it the subject exactly `migrate: <id>` (`git commit --amend -m "migrate: <id>"`) or add an empty marker commit (`git commit --allow-empty -m "migrate: <id>"`); otherwise undo it. Then re-run (the tree must be clean).
+  - The agent switched branch (HEAD's branch changed, even at the same commit): `create-icore` does not commit there. Switch back, bring over what you want to keep, commit it with the subject exactly `migrate: <id>`, then re-run.
+  - The agent exited non-zero with no leftover edits, or changed nothing: the tree is clean, just re-run.
+  - The agent exited non-zero and left edits: commit them yourself (subject exactly `migrate: <id>`) or discard them, then re-run. `git restore .` only reverts tracked files: delete the new untracked ones too (or `git clean -fd`).
+  - You answered No at the confirmation: the changes stay unstaged in the tree; commit them with the subject exactly `migrate: <id>` or discard them (`git restore .` plus deleting new files, or `git clean -fd`), then re-run.
+  - The commit failed (for example a failing hook): `git add -A` already ran, so the changes are left staged. Fix the cause and commit with the subject exactly `migrate: <id>`, or `git reset` and discard, then re-run. If `git add -A` itself failed, nothing was staged and the changes are still in the working tree.
+- After an agent step the run ends with "Paused — see the notes above." (the next step is in those notes); without an agent it prints the instructions and ends with "Paused — see instructions above."
+- `migrate --dry-run` shows where the run would pause without launching anything.
+
+Write the entry's `description` so an agent can act on it unattended; it is the main input of that prompt.
+
 ## Writing the codemod
 
 Per the original design spec (`docs/superpowers/specs/2026-07-16-migrate-registry-design.md`):

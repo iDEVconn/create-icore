@@ -1,3 +1,4 @@
+import { RpcException } from '@nestjs/microservices';
 import { EmailConfirmationRequiredError } from '../auth';
 import type {
   AuthSession,
@@ -53,8 +54,8 @@ export class FakeAuthStrategy implements AuthStrategy {
 
   async signIn(email: string, password: string): Promise<AuthSession> {
     const user = this.users.get(email);
-    if (!user || user.password !== password) throw new Error('invalid_credentials');
-    if (this.unconfirmed.has(email)) throw new Error('email_not_confirmed');
+    if (!user || user.password !== password) throw new RpcException('invalid_credentials');
+    if (this.unconfirmed.has(email)) throw new RpcException('email_not_confirmed');
     return this.issueSession(user);
   }
 

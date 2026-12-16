@@ -6,9 +6,10 @@ import kleur from 'kleur';
 import * as p from '@clack/prompts';
 import { collectOptions } from './lib/prompts.js';
 import { scaffold } from './lib/scaffold.js';
-import { pmRun } from './lib/options.js';
 import { authEmailNotice } from './lib/auth-email-notice.js';
+import { gatewayEnvFileOf, nextSteps } from './lib/next-steps.js';
 import { runMigrateCli } from './migrate/migrate-cli.js';
+import { runDoctorCli } from './doctor/doctor-cli.js';
 
 const [nodeMajor] = process.versions.node.split('.').map(Number);
 if (nodeMajor < 22) {
@@ -28,12 +29,22 @@ async function main() {
     return;
   }
 
+  if (process.argv[2] === 'doctor') {
+    process.exitCode = await runDoctorCli(process.argv.slice(3));
+    return;
+  }
+
   if (!existsSync(templatesDir)) {
     p.log.error(`Templates directory missing: ${templatesDir}`);
     process.exit(1);
   }
 
-  const opts = await collectOptions({ argv: process.argv.slice(2), cwd: process.cwd() });
+  const opts = await collectOptions({
+    argv: process.argv.slice(2),
+    cwd: process.cwd(),
+    // clack cannot prompt without a terminal: it would wait on a closed stdin and exit 0.
+    nonInteractive: !process.stdin.isTTY,
+  });
 
   if (existsSync(opts.targetDir)) {
     p.log.error(`Target directory already exists: ${opts.targetDir}`);
@@ -59,20 +70,8 @@ async function main() {
 
   p.outro(kleur.green('Done.'));
   p.log.info(`Next:`);
-  p.log.info(`  cd ${opts.projectName}`);
-  if (!opts.install) p.log.info(`  ${opts.packageManager} install`);
-  const services = opts.ui === 'none' ? ['gateway'] : ['gateway', 'client'];
-  if (opts.authProvider !== 'none') services.splice(1, 0, 'auth MS');
-  if (opts.upload !== 'none')
-    services.splice(opts.ui === 'none' ? services.length : -1, 0, 'upload MS');
-  p.log.info(`  ${pmRun(opts.packageManager, 'dev')}      # ${services.join(' + ')}`);
-  p.log.info(
-    opts.ui === 'none' ? `  open http://localhost:3001/api/docs` : `  open http://localhost:4200`,
-  );
-  if (opts.authProvider !== 'none') {
-    p.log.info(`  edit apps/microservices/auth/.env to plug in real ${opts.authProvider} creds`);
-  }
-  const emailNotice = authEmailNotice(opts.authProvider);
+  for (const line of nextSteps(opts)) p.log.info(line);
+  const emailNotice = authEmailNotice(opts.authProvider, gatewayEnvFileOf(opts));
   if (emailNotice.length > 0) {
     p.log.warn('One-time provider setup:');
     for (const line of emailNotice) p.log.info(line);
