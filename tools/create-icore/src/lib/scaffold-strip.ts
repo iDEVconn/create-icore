@@ -127,6 +127,35 @@ export async function removeStrategiesLib(targetDir: string): Promise<void> {
   }
 }
 
+/** tsconfigs that list the `multer` ambient types (they come from `@types/multer`, an upload-only dep). */
+const MULTER_TYPES_TSCONFIGS = [
+  'apps/api/tsconfig.app.json',
+  'apps/monolith/tsconfig.app.json',
+  'apps/monolith/tsconfig.spec.json',
+  'apps/worker/tsconfig.json',
+  'apps/worker/tsconfig.build.json',
+];
+
+/**
+ * Drop `"multer"` from `compilerOptions.types` once `@types/multer` is gone. A leftover entry is
+ * `TS2688: Cannot find type definition file for 'multer'` as soon as nothing else happens to pull
+ * the package into node_modules (a dependency bump changing the hoisted tree is enough).
+ */
+async function stripMulterTypes(targetDir: string): Promise<void> {
+  for (const rel of MULTER_TYPES_TSCONFIGS) {
+    const path = join(targetDir, rel);
+    let src: string;
+    try {
+      src = await readFile(path, 'utf8');
+    } catch (err) {
+      if (isEnoent(err)) continue;
+      throw err;
+    }
+    const next = src.replace(/"multer",\s*/g, '').replace(/,\s*"multer"/g, '');
+    if (next !== src) await writeFile(path, next);
+  }
+}
+
 export async function removeUploadStack(targetDir: string): Promise<void> {
   const paths = [
     'apps/microservices/upload',
@@ -171,6 +200,7 @@ export async function removeUploadStack(targetDir: string): Promise<void> {
     '@icore/upload-client',
     '@types/multer',
   ]);
+  await stripMulterTypes(targetDir);
 
   // Strip upload service from docker-compose.yml
   const uploadComposePath = join(targetDir, 'docker-compose.yml');

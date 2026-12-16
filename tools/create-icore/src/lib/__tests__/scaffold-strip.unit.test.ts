@@ -8,6 +8,7 @@ import {
   pruneUnusedLibDeps,
   pruneUnusedAiUsageApiDep,
   pruneClientDeps,
+  removeUploadStack,
 } from '../scaffold-strip.js';
 
 describe('removeFirebaseAdminLib', () => {
@@ -295,5 +296,43 @@ describe('pruneClientDeps', () => {
   it('silently no-ops when package.json does not exist', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'icore-prune-client-empty-'));
     await expect(pruneClientDeps(dir)).resolves.not.toThrow();
+  });
+});
+
+describe('removeUploadStack: multer ambient types', () => {
+  it('drops "multer" from every tsconfig types list, leaving the other entries', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'icore-strip-multer-'));
+    const files: Record<string, string> = {
+      'apps/api/tsconfig.app.json':
+        '{ "compilerOptions": { "types": ["node", "multer", "vitest/globals"] } }',
+      'apps/monolith/tsconfig.spec.json':
+        '{ "compilerOptions": { "types": ["vitest/globals", "node", "multer", "vitest"] } }',
+      'apps/worker/tsconfig.build.json': '{ "compilerOptions": { "types": ["node", "multer"] } }',
+    };
+    for (const [rel, body] of Object.entries(files)) {
+      await mkdir(join(dir, rel, '..'), { recursive: true });
+      await writeFile(join(dir, rel), body);
+    }
+
+    await removeUploadStack(dir);
+
+    const types = async (rel: string) =>
+      (
+        JSON.parse(await readFile(join(dir, rel), 'utf8')) as {
+          compilerOptions: { types: string[] };
+        }
+      ).compilerOptions.types;
+    expect(await types('apps/api/tsconfig.app.json')).toEqual(['node', 'vitest/globals']);
+    expect(await types('apps/monolith/tsconfig.spec.json')).toEqual([
+      'vitest/globals',
+      'node',
+      'vitest',
+    ]);
+    expect(await types('apps/worker/tsconfig.build.json')).toEqual(['node']);
+  });
+
+  it('tolerates tsconfigs that are absent', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'icore-strip-multer-none-'));
+    await expect(removeUploadStack(dir)).resolves.toBeUndefined();
   });
 });
