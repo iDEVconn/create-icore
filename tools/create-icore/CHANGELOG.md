@@ -1,5 +1,32 @@
 # @idevconn/create-icore
 
+## 0.24.0
+
+### Minor Changes
+
+- b684f78: Generated projects get `docs/SETUP.md`: which credentials to fill in, in which `.env` file, and where to find each one (Supabase, Firebase, Cloudinary, R2, D1). Next steps point at it, and `doctor` prints the same location next to every empty or placeholder key (it now also recognises `eyJ...` and an elided private key as placeholders).
+- 3d634f8: `--local` preset (and a first wizard question): postgres auth + db and MinIO uploads with no external account. Generated `.env` credentials now match docker-compose (Postgres `icore:icore`, MinIO password, random `JWT_SECRET`), compose publishes the MinIO S3 port and creates the bucket (`minio-bucket`), and next steps print the `docker compose up -d …` line for the chosen providers.
+- 65cda67: Add `create-icore migrate --dry-run`, `migrate --agent=<id>` (hand `ai-prompt` migrations to a coding agent) and the read-only `create-icore doctor` health report.
+- 3c5667c: Add `--architecture=monolith`: one Node process hosting the gateway and the auth, upload and notes microservices over the in-process transport, with `microservices` staying the default.
+- 5ed18a9: Five-minute quickstart: `docs/QUICKSTART.md` in the repo (no external account, `--local`), linked from both READMEs, and a generated `docs/QUICKSTART.md` in every scaffold with the steps for the providers that project chose (install, SETUP.md, `docker compose up`, dev).
+
+### Patch Changes
+
+- ea69aae: deps: lockfile bump of `cross-spawn` (7.1.2) and `websocket-driver` (0.8.3) to clear two new critical advisories in the security audit.
+- a7ff363: deps: resolve the `mongodb` driver pulled in by `mongodb-memory-server-core` (7.5.0) to the 7.9 line, clearing critical advisory GHSA-qmhq-mh7j-xr7c (SRV validation) in the security audit.
+- 06064ed: Fail fast at boot when `AUTH_TCP_SECRET` is empty in production (gateway and auth MS) instead of rejecting every auth request at runtime.
+- d2cc3e8: CI runs two `--auth=none` combos through a real install, build and test (`scaffold-smoke-install`), because link-mode smoke cannot see a file importing a dependency the generator dropped.
+- 2bec4ee: fix: clear two CodeQL alerts: trim trailing slashes of `API_ORIGIN` in the gateway banner without a backtracking regex, and build the smoke probe's throw-away email from `crypto.randomUUID()` instead of `Math.random()`.
+- 8c7e67d: Docs: add CONTRIBUTING.md, CODE_OF_CONDUCT.md (Contributor Covenant 2.1) and .github/CODEOWNERS.
+- 4eae5ed: Compose ships a `notes` service (`Dockerfile.ms-notes`), so the gateway boots in `docker compose` (it crashed on missing `NOTES_*` transport env); the gateway startup banner no longer prints the port twice or a Swagger line in production.
+- 5c596ee: Docs: add SECURITY.md, refresh the root README and the CLI README flag table (postgres auth, all transports, `--payment`/`--jobs`/`--ai`/`--example`).
+- e2d4f99: doctor: on `--jobs=bullmq` projects probe the jobs default `redis://localhost:6379` when `JOBS_REDIS_URL` is unset instead of warning that no Redis URL exists.
+- bbc6756: Fix first-run problems: `--yes`/`-y` and a clear error instead of a silent exit 0 when there is no TTY; generated antd/mui clients now serve on 4200 to match `CLIENT_ORIGIN`; generated projects no longer ship the Redis tests that need `redis-memory-server`; a wrong password (or an unreachable Supabase) is now 401 / 503 instead of a generic 500.
+- 16361a9: Fix `--auth=none` projects failing to build (`TS2307: Cannot find module 'cookie-parser'` in `configure-gateway.ts`); they now share the full gateway's `main.ts` and setup minus the cookie parser. One `isMonolith` / `hostedServices` helper replaces the copies of the monolith rules in the generator.
+- 2ac11cf: Scaffold smoke: the install mode now runs the generated project's own tests, and the boot phase probes the booted gateway with the first-user login journey (unknown user 401, register, login, session, wrong password 401) and fails fast when its port is already taken.
+- 168ecc1: docs: add the support-tier table (what CI proves per option) and a soak policy; the nightly smoke matrix gets a `run-seconds` dispatch input.
+- 3fe4ae3: Tests: run each create-icore test run inside one temp root that is removed afterwards, instead of leaving ~60 generated projects per run in /tmp.
+
 ## 0.23.2
 
 ### Patch Changes
