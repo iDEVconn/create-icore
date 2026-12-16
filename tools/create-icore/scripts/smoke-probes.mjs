@@ -7,13 +7,14 @@
 //   { done: true }           - passed
 //   { done: true, failed }   - answered, and the answer is a defect: stop at once
 
+import { randomUUID } from 'node:crypto';
 import { createConnection } from 'node:net';
 
 const DEFAULT_PORT = () => Number(process.env.API_PORT ?? 3001);
 
 /** Unique, never-colliding identity for the account a probe creates. */
 const probeIdentity = () => ({
-  email: `smoke-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`,
+  email: `smoke-${randomUUID()}@example.com`,
   password: 'Smoke-test-pass-1234',
 });
 
