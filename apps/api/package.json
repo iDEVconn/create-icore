@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@apollo/server": "^5.5.2",
-    "@as-integrations/express5": "^1.1.2",
+    "@as-integrations/express5": "^2.0.0",
     "@bull-board/api": "9.14.0",
     "@bull-board/express": "9.14.0",
     "@bull-board/ui": "9.14.0",
