@@ -3,12 +3,12 @@
   "version": "0.0.1",
   "private": true,
   "devDependencies": {
-    "@nx/vite": "24.1.0",
-    "@nx/webpack": "24.1.0",
+    "@nx/vite": "24.1.1",
+    "@nx/webpack": "24.1.1",
     "tsconfig-paths-webpack-plugin": "^4.2.0",
-    "vite": "^8.4.0",
+    "vite": "^8.4.4",
     "vitest": "~5.1.2",
-    "webpack": "5.113.0"
+    "webpack": "5.114.0"
   },
   "dependencies": {
     "@icore/firebase-admin": "*",
@@ -16,12 +16,12 @@
     "@icore/storage-cloudinary": "*",
     "@icore/storage-firebase": "*",
     "@icore/storage-supabase": "*",
-    "@nestjs/common": "^12.6.3",
+    "@nestjs/common": "^12.7.3",
     "@nestjs/config": "^12.1.1",
-    "@nestjs/core": "^12.6.3",
-    "@nestjs/microservices": "^12.6.3",
-    "@supabase/supabase-js": "^2.119.2",
-    "cloudinary": "^2.11.0",
+    "@nestjs/core": "^12.7.3",
+    "@nestjs/microservices": "^12.7.3",
+    "@supabase/supabase-js": "^2.120.1",
+    "cloudinary": "^2.12.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "tslib": "^2.9.1"
