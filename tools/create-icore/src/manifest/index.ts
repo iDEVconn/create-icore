@@ -252,8 +252,8 @@ export const MANIFEST = {
     libDirs: [],
     deps: {
       '@graphql-codegen/cli': '^8.0.0',
-      '@graphql-codegen/typescript-operations': '^7.0.3',
-      '@graphql-typed-document-node/core': '^3.2.0',
+      '@graphql-codegen/typescript-operations': '^7.0.5',
+      '@graphql-typed-document-node/core': '^3.3.0',
       graphql: '^16.15.0',
       'vite-plugin-graphql-loader': '^6.0.0',
     },

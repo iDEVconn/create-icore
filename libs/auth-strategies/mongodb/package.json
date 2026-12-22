@@ -21,7 +21,7 @@
     "@nestjs/mongoose": "^12.0.2",
     "bcrypt": "^6.0.0",
     "jsonwebtoken": "^9.0.3",
-    "mongodb-memory-server": "^11.4.0",
+    "mongodb-memory-server": "^12.0.0",
     "mongoose": "^9.13.6",
     "tslib": "^2.9.1"
   }
