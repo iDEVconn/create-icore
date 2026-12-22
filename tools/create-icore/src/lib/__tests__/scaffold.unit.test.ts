@@ -585,6 +585,17 @@ describe('removeAuthOnlyPaths + applyAuthNoneVariants + removeAuthTsconfigPaths 
     await expect(access(join(authDir, 'Dockerfile.ms-auth'))).rejects.toThrow();
   });
 
+  it('removeAuthOnlyPaths: removes the LayoutHeader logout test', async () => {
+    const test = join(
+      authDir,
+      'apps/client/src/components/layout/__tests__/LayoutHeader.unit.test.tsx',
+    );
+    await mkdir(dirname(test), { recursive: true });
+    await writeFile(test, '');
+    await removeAuthOnlyPaths(authDir);
+    await expect(access(test)).rejects.toThrow();
+  });
+
   it('removeAuthOnlyPaths: removes client auth routes and components', async () => {
     await removeAuthOnlyPaths(authDir);
     await expect(access(join(authDir, 'apps/client/src/components/auth'))).rejects.toThrow();

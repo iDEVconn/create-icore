@@ -25,7 +25,6 @@ apps/client/src/assets
 apps/client/src/components
 apps/client/src/components/ai-usage
 apps/client/src/components/layout
-apps/client/src/components/layout/__tests__
 apps/client/src/components/pwa
 apps/client/src/components/pwa/__tests__
 apps/client/src/components/ui

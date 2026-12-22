@@ -38,6 +38,8 @@ const AUTH_ONLY_PATHS = [
   'apps/api/src/app/abilities',
   'libs/shared/src/abilities',
   'apps/client/src/components/auth',
+  // Only holds the LayoutHeader logout test; the auth=none header has no logout button (shadcn only).
+  'apps/client/src/components/layout/__tests__',
   'apps/client/src/components/AccessDeniedPage.tsx',
   'apps/client/src/routes/login.tsx',
   'apps/client/src/routes/reset-password.tsx',

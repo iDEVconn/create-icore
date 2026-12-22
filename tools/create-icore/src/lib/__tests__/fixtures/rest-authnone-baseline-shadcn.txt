@@ -78,7 +78,6 @@ apps/client/src/components/ai-usage/AiUsageTimeseriesTable.tsx
 apps/client/src/components/layout/LayoutFooter.tsx
 apps/client/src/components/layout/LayoutHeader.tsx
 apps/client/src/components/layout/LayoutSider.tsx
-apps/client/src/components/layout/__tests__/LayoutHeader.unit.test.tsx
 apps/client/src/components/pwa/OfflineBanner.tsx
 apps/client/src/components/pwa/UpdatePrompt.tsx
 apps/client/src/components/pwa/__tests__/OfflineBanner.spec.tsx
