@@ -29,6 +29,11 @@ updates:
         update-types: ['version-update:semver-major']
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
+      # @nestjs/apollo@14 peers @apollo/server ^5 and @as-integrations/express5 ^1.1.2.
+      - dependency-name: '@apollo/server'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@as-integrations/express5'
+        update-types: ['version-update:semver-major']
       # @apollo/server@5 peers graphql ^16.11.0, so graphql 17 breaks the gateway.
       - dependency-name: graphql
         update-types: ['version-update:semver-major']
