@@ -7,18 +7,18 @@
   "types": "./src/index.ts",
   "dependencies": {
     "@icore/shared": "*",
-    "@nestjs/common": "^12.7.3",
-    "@nestjs/config": "^12.1.1",
-    "bullmq": "^6.7.16",
+    "@nestjs/common": "^12.7.6",
+    "@nestjs/config": "^12.1.2",
+    "bullmq": "^6.9.1",
     "ioredis": "^6.2.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "tslib": "^2.9.1"
   },
   "devDependencies": {
-    "@nx/vite": "24.1.1",
+    "@nx/vite": "24.2.1",
     "jsonc-eslint-parser": "^3.3.2",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vitest": "~5.1.2"
   }
 }

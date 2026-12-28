@@ -6,22 +6,22 @@
   "main": "./src/index.js",
   "types": "./src/index.d.ts",
   "devDependencies": {
-    "@nx/vite": "24.1.1",
+    "@nx/vite": "24.2.1",
     "@types/bcrypt": "^6.0.0",
     "@types/jsonwebtoken": "^9.0.10",
     "jsonc-eslint-parser": "^3.3.2",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vitest": "~5.1.2"
   },
   "dependencies": {
     "@icore/shared": "*",
-    "@nestjs/common": "^12.7.3",
-    "@nestjs/config": "^12.1.1",
-    "@nestjs/microservices": "^12.7.3",
-    "@nestjs/mongoose": "^12.0.2",
+    "@nestjs/common": "^12.7.6",
+    "@nestjs/config": "^12.1.2",
+    "@nestjs/microservices": "^12.7.6",
+    "@nestjs/mongoose": "^12.0.3",
     "bcrypt": "^6.0.0",
     "jsonwebtoken": "^9.0.3",
-    "mongodb-memory-server": "^12.0.0",
+    "mongodb-memory-server": "^12.1.0",
     "mongoose": "^9.13.6",
     "tslib": "^2.9.1"
   }
