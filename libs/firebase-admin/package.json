@@ -10,9 +10,9 @@
     "tslib": "^2.9.1"
   },
   "devDependencies": {
-    "@nx/vite": "24.1.1",
+    "@nx/vite": "24.2.1",
     "jsonc-eslint-parser": "^3.3.2",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vitest": "~5.1.2"
   }
 }
